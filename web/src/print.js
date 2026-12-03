@@ -5,6 +5,13 @@
 // 쪽 수 상한은 두지 않는다(오피스처럼 긴 문서도 인쇄한다). 대신 쪽마다 진행을 알리고(onProgress), 취소(signal)를 받는다.
 // 렌더러가 인쇄용으로 가볍게 그리는 printInto(index, el)를 주면 renderInto 대신 그것을 쓴다(PDF·긴 HWP는 압축 비트맵).
 
+/** 긴 문서를 비트맵으로 인쇄할 때의 해상도(dpi). 글자가 읽기 좋게 또렷하면서 쪽당 수백 KB로 압축된다. */
+const PRINT_DPI = 200;
+/** 이만큼(ms)마다 한 번씩만 진행을 알린다(쪽이 가벼우면 수천 번 알리게 된다). */
+const PROGRESS_MS = 100;
+/** 이만큼(ms) 그렸으면 한 번 쉬어 취소 누름·진행 표시가 처리되게 한다. */
+const SLICE_MS = 50;
+
 /** 취소했을 때 preparePrint가 던지는 오류 */
 export class PrintCancelled extends Error {
   constructor() {
@@ -12,9 +19,6 @@ export class PrintCancelled extends Error {
     this.name = 'PrintCancelled';
   }
 }
-
-/** 긴 문서를 비트맵으로 인쇄할 때의 해상도(dpi). 글자가 읽기 좋게 또렷하면서 쪽당 수백 KB로 압축된다. */
-export const PRINT_DPI = 200;
 
 /**
  * 인쇄용 쪽 el에 비트맵 그림을 넣는다. draw(ctx, scale)가 CSS 픽셀(96dpi) 크기 width×height 쪽을 scale배로 그린다.
@@ -47,9 +51,6 @@ export async function placePrintImage(el, draw, width, height) {
   }
 }
 
-/** 이만큼(ms)마다 한 번씩만 진행을 알린다(쪽이 가벼우면 수천 번 알리게 된다). */
-const PROGRESS_MS = 100;
-
 /** 진행 알림을 PROGRESS_MS 간격으로 줄인다. 처음(0쪽)과 마지막 쪽은 늘 알린다. */
 export function throttleProgress(onProgress) {
   let last = 0;
@@ -60,9 +61,6 @@ export function throttleProgress(onProgress) {
     onProgress?.(done, total);
   };
 }
-
-/** 이만큼(ms) 그렸으면 한 번 쉬어 취소 누름·진행 표시가 처리되게 한다. */
-const SLICE_MS = 50;
 
 /** 쪽 사이마다 부른다. SLICE_MS가 지났으면 한 번 쉬고, 취소했으면 PrintCancelled를 던진다. */
 export function checkpoints(signal) {
@@ -113,8 +111,7 @@ export async function preparePrint(viewer, printer = null, { onProgress, signal 
       first ??= size;
       const page = document.createElement('div');
       page.className = 'page print-page';
-      page.style.aspectRatio = `${size.width} / ${size.height}`;
-      page.style.setProperty('--ratio', String(size.width / size.height));
+      setPrintRatio(page, size.width, size.height);
       root.appendChild(page);
       await draw(index, page);
       progress(index + 1, total);
@@ -125,6 +122,12 @@ export async function preparePrint(viewer, printer = null, { onProgress, signal 
     throw error;
   }
   return first;
+}
+
+/** 인쇄용 쪽의 가로세로 비율. 인쇄할 때 용지에 맞춰 키우는 데 쓴다(viewer.css .print-page). */
+export function setPrintRatio(page, width, height) {
+  page.style.aspectRatio = `${width} / ${height}`;
+  page.style.setProperty('--ratio', String(width / height));
 }
 
 function openRoot() {

@@ -1,7 +1,7 @@
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { PagedViewer } from '../paged-viewer.js';
-import { placePrintImage } from '../print.js';
+import { placePrintImage, setPrintRatio } from '../print.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -182,8 +182,7 @@ export async function render(bytes, container, ctx) {
     const page = await pdf.getPage(index + 1);
     const base = page.getViewport({ scale: 1 });
     // 자리는 첫 쪽 크기로 잡혀 있을 수 있으니 이 쪽의 실제 비율로 고친다.
-    el.style.aspectRatio = `${base.width} / ${base.height}`;
-    el.style.setProperty('--ratio', String(base.width / base.height));
+    setPrintRatio(el, base.width, base.height);
     // PDF 단위는 1/72인치, CSS 픽셀은 1/96인치
     const css = 96 / 72;
     await placePrintImage(

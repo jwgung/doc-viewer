@@ -112,8 +112,9 @@ window.viewer = {
       const size = await preparePrint(viewer, printer, { signal: job.abort.signal, onProgress: (done, total) => report('printProgress', { done, total }) });
       report('printReady', size ?? {});
     } catch (error) {
-      if (!(error instanceof PrintCancelled)) report('printFailed', { message: String(error?.message ?? error) });
-      else if (!job.superseded) report('printCancelled');
+      if (error instanceof PrintCancelled) {
+        if (!job.superseded) report('printCancelled');
+      } else report('printFailed', { message: String(error?.message ?? error) });
     } finally {
       if (printJob === job) printJob = null;
       finished();

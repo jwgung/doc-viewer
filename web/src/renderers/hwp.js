@@ -2,14 +2,14 @@ import { PagedViewer } from '../paged-viewer.js';
 import { placePrintImage } from '../print.js';
 import { connect } from '../worker-client.js';
 
+/** 이보다 긴 문서는 인쇄할 때 쪽을 비트맵으로 바꾼다(printInto). 쪽 SVG를 그대로 두면 쪽당 수 MB라 수백 쪽을 넘으면 GB 단위가 된다. */
+const VECTOR_PRINT_PAGES = 300;
+
 /**
  * 선택·복사용 글자 층. HWP 쪽은 글자마다 따로 그린 SVG라 그대로 고르면 글자마다 줄이 바뀌므로,
  * 글자 조각(run) 위치에 투명한 글자를 겹치고 SVG 글자는 고르지 못하게 한다(PDF의 텍스트 층과 같은 방식).
  * 폭은 조각마다 실제 폭에 맞춰 가로로 늘이거나 줄인다.
  */
-/** 이보다 긴 문서는 인쇄할 때 쪽을 비트맵으로 바꾼다(printInto). 쪽 SVG를 그대로 두면 쪽당 수 MB라 수백 쪽을 넘으면 GB 단위가 된다. */
-const VECTOR_PRINT_PAGES = 300;
-
 const measure = new OffscreenCanvas(1, 1).getContext('2d');
 function textLayer(runs, size, el) {
   const layer = document.createElement('div');
