@@ -64,6 +64,12 @@ Android의 `buildWebViewer` 작업은 `web/vendor/`도 입력으로 보므로 �
 | 빈 문단에도 글머리표를 그렸다. | `parser.ts` `buildTextBody` |
 | pptx `bgRef idx="1001"`(배경 채우기 목록의 1번째)을 `min(idx, 개수)`로 잘라 마지막(3번째) 방사형 그라데이션으로 칠했다. 흰 배경이 회색 그라데이션으로 나온 원인이다. 1000 이상이면 1000을 뺀 번호를 쓴다. | `parser.ts` 배경 해석(`bgRef`) |
 
+### 표
+
+| 원인 | 고친 곳 |
+|---|---|
+| 다른 도구가 만든 pptx는 표 행 높이를 0(`<a:tr h="0">`)으로 두고 글에 맞춰 늘리는 일을 PowerPoint에 맡기기도 하는데, 0을 그대로 써서 모든 행이 한 줄에 겹쳐 그려졌다. 높이가 0인 행은 칸 글 높이(셀 여백 포함, 글자 폭은 `text-svg.ts`의 배치로 잰다)로 정한다. 높이가 적힌 행은 그대로 둔다. | `render/svg.ts` `rowHeights`, `render/text-svg.ts` `textBoxHeight` |
+
 ### 그림
 
 | 원인 | 고친 곳 |
