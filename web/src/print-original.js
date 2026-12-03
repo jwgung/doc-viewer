@@ -67,8 +67,12 @@ export async function printOriginal(bytes, { signal, beforePrint } = {}) {
     finishOriginal();
     throw new PrintCancelled();
   }
-  // 띄운 창에 손댈 수 없으면(뷰어 대신 오류 쪽이 뜸 등) 원본 인쇄를 포기한다.
-  const win = ok && current?.frame === frame ? frame.contentWindow : null;
+  if (!ok || current?.frame !== frame) {
+    finishOriginal();
+    return false;
+  }
+  // 띄운 창에 손댈 수 없으면(뷰어 대신 다른 출처의 오류 쪽이 뜸 등) 원본 인쇄를 포기한다.
+  const win = frame.contentWindow;
   try {
     win.addEventListener('afterprint', () => current?.frame === frame && finishOriginal(), { once: true });
   } catch {
@@ -82,7 +86,7 @@ export async function printOriginal(bytes, { signal, beforePrint } = {}) {
 }
 
 /** 원본을 띄운 iframe과 그 사본(암호를 푼 것일 수 있다)을 버린다. */
-export function finishOriginal() {
+function finishOriginal() {
   if (!current) return;
   current.frame.remove();
   URL.revokeObjectURL(current.url);

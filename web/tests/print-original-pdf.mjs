@@ -61,12 +61,23 @@ function makePdf(count) {
 }
 
 const PAGES = 300;
-const PASSWORD = '인쇄 암호';
+// RC4·AES-128 암호는 PDFDocEncoding 글자만 쓸 수 있어 영문으로, AES-256은 한글(UTF-8)로 시험한다.
+const PASSWORD = 'print-secret';
+const PASSWORD_UTF8 = '인쇄 암호';
 const plain = makePdf(PAGES);
-const encrypted = (await qpdf(['/in.pdf', '--encrypt', PASSWORD, 'owner-secret', '256', '--', '/out.pdf'], plain)).out;
+// 암호 방식마다 하나씩: RC4 40비트·128비트, AES-128, AES-256 → [qpdf 인자, 암호]
+const ENCRYPTIONS = {
+  rc4_40: [['--allow-weak-crypto', '--encrypt', PASSWORD, 'owner-secret', '40', '--'], PASSWORD],
+  rc4_128: [['--allow-weak-crypto', '--encrypt', PASSWORD, 'owner-secret', '128', '--use-aes=n', '--'], PASSWORD],
+  aes_128: [['--encrypt', PASSWORD, 'owner-secret', '128', '--use-aes=y', '--'], PASSWORD],
+  aes_256: [['--encrypt', PASSWORD_UTF8, 'owner-secret', '256', '--'], PASSWORD_UTF8],
+};
+const encrypted = {};
+for (const [name, [args]] of Object.entries(ENCRYPTIONS)) encrypted[name] = (await qpdf(['/in.pdf', ...args, '/out.pdf'], plain)).out;
 const restricted = (await qpdf(['/in.pdf', '--encrypt', '', 'owner-secret', '256', '--print=none', '--', '/out.pdf'], plain)).out;
-assert.ok(encrypted && restricted, '시험 문서를 만들지 못함');
-const fixtures = { '/plain.pdf': plain, '/encrypted.pdf': Buffer.from(encrypted), '/restricted.pdf': Buffer.from(restricted) };
+assert.ok(Object.values(encrypted).every(Boolean) && restricted, '시험 문서를 만들지 못함');
+const fixtures = { '/plain.pdf': plain, '/restricted.pdf': Buffer.from(restricted) };
+for (const [name, bytes] of Object.entries(encrypted)) fixtures[`/${name}.pdf`] = Buffer.from(bytes);
 
 const server = await createServer({
   logLevel: 'error',
@@ -115,7 +126,17 @@ async function open(browser, src, password) {
     await page.fill('.sheet-backdrop input', password);
     await page.keyboard.press('Enter');
   }
-  await opening;
+  // 암호가 틀려 다시 물으면 기다리지 않고 실패한다.
+  let opened = false;
+  await Promise.race([
+    opening.finally(() => (opened = true)),
+    (async () => {
+      while (!opened) {
+        if (events.some((event) => event.event === 'needsPassword' && event.incorrect)) throw new Error(`${src}: 암호가 맞지 않음`);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    })(),
+  ]);
   await page.waitForFunction(() => document.querySelector('.page canvas'), null, { timeout: 120000 });
   return { page, events };
 }
@@ -161,18 +182,18 @@ try {
   }
 
   // 암호 PDF: 열 때 받은 암호로 푼 사본(암호 없음, 같은 쪽 수)을 넘기고 암호를 다시 묻지 않는다.
-  {
-    const { page, events } = await open(withViewer, '/encrypted.pdf', PASSWORD);
+  for (const [name, [, password]] of Object.entries(ENCRYPTIONS)) {
+    const { page, events } = await open(withViewer, `/${name}.pdf`, password);
     const asked = events.filter((event) => event.event === 'needsPassword').length;
     await page.evaluate(() => window.viewer.preparePrint({ original: true }));
     const end = await until(events, ENDS);
     assert.equal(end.event, 'printOriginal', `알림: ${JSON.stringify(events.filter((e) => ENDS.includes(e.event)))}`);
     const bytes = Uint8Array.from(await originalBytes(page));
-    assert.equal(await openWithoutPassword(Uint8Array.from(encrypted)), 'password', '시험 문서에 암호가 없음');
+    assert.equal(await openWithoutPassword(Uint8Array.from(encrypted[name])), 'password', '시험 문서에 암호가 없음');
     assert.equal(await openWithoutPassword(bytes), PAGES, '넘긴 사본이 암호 없이 열리지 않음');
     assert.equal(events.filter((event) => event.event === 'needsPassword').length, asked, '인쇄할 때 암호를 다시 물음');
     assert.equal(await page.evaluate(() => document.querySelectorAll('.sheet-backdrop').length), 0);
-    console.log('an encrypted PDF prints a decrypted copy without asking for the password again: ok');
+    console.log(`an encrypted PDF (${name}) prints a decrypted copy without asking for the password again: ok`);
     await page.close();
   }
 
@@ -190,7 +211,7 @@ try {
 
   // 내장 PDF 뷰어가 없으면 지금 방식(쪽을 그려 인쇄)으로 넘어간다.
   {
-    const { page, events } = await open(withoutViewer, '/encrypted.pdf', PASSWORD);
+    const { page, events } = await open(withoutViewer, '/aes_256.pdf', PASSWORD_UTF8);
     assert.equal(await page.evaluate(() => navigator.pdfViewerEnabled), false);
     await page.evaluate(() => window.viewer.preparePrint({ original: true }));
     const end = await until(events, ENDS, 120000);
