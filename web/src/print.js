@@ -7,6 +7,8 @@
 
 /** 긴 문서를 비트맵으로 인쇄할 때의 해상도(dpi). 글자가 읽기 좋게 또렷하면서 쪽당 수백 KB로 압축된다. */
 const PRINT_DPI = 200;
+/** 인쇄용 캔버스 픽셀 수 상한. 쪽 크기를 터무니없이 크게 적은 문서도 캔버스를 만들 수 있게 이보다 크면 해상도를 낮춘다(화면용 pdf.js와 같은 값). */
+const MAX_PRINT_PIXELS = 2 ** 24;
 /** 이만큼(ms)마다 한 번씩만 진행을 알린다(쪽이 가벼우면 수천 번 알리게 된다). */
 const PROGRESS_MS = 100;
 /** 이만큼(ms) 그렸으면 한 번 쉬어 취소 누름·진행 표시가 처리되게 한다. */
@@ -25,7 +27,7 @@ export class PrintCancelled extends Error {
  * 캔버스는 JPEG로 압축해 <img>로 넣고 바로 놓아준다(캔버스를 쪽마다 남기면 A4 한 쪽에 수 MB). 주소는 finishPrint가 놓는다.
  */
 export async function placePrintImage(el, draw, width, height) {
-  const scale = PRINT_DPI / 96;
+  const scale = Math.min(PRINT_DPI / 96, Math.sqrt(MAX_PRINT_PIXELS / Math.max(1, width * height)));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);
@@ -35,7 +37,10 @@ export async function placePrintImage(el, draw, width, height) {
   try {
     await draw(g, scale);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
-    if (!blob) return;
+    if (!blob) {
+      console.warn('인쇄용 쪽 그림을 만들지 못해 빈 쪽으로 둡니다:', width, height);
+      return;
+    }
     const img = document.createElement('img');
     img.src = URL.createObjectURL(blob);
     img.dataset.printUrl = '';

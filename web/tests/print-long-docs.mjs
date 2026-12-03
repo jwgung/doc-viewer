@@ -5,13 +5,13 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 
 /** 글자 한 줄씩 있는 count쪽짜리 최소 PDF */
-function makePdf(count) {
+function makePdf(count, box = [612, 792]) {
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', null, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
   const kids = [];
   for (let i = 0; i < count; i++) {
     const text = `BT /F1 24 Tf 72 700 Td (Page ${i + 1}) Tj ET`;
     objects.push(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${objects.length} 0 R >>`);
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${box[0]} ${box[1]}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${objects.length} 0 R >>`);
     kids.push(`${objects.length} 0 R`);
   }
   objects[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${count} >>`;
@@ -32,6 +32,8 @@ const csv = ['no,name,value', ...Array.from({ length: 8000 }, (_, i) => `${i},it
 const fixtures = {
   '/fixture.pdf': ['application/pdf', makePdf(PDF_PAGES)],
   '/fixture.csv': ['text/csv; charset=utf-8', Buffer.from(csv)],
+  // 쪽 크기를 터무니없이 크게 적은 PDF(약 7m 정사각형). 200dpi로 그리면 캔버스가 수십억 픽셀이 된다.
+  '/huge-page.pdf': ['application/pdf', makePdf(1, [20000, 20000])],
 };
 const server = await createServer({
   logLevel: 'error',
@@ -126,6 +128,22 @@ try {
     const roots = await page.evaluate(() => [...document.querySelectorAll('.print-root')].map((root) => root.querySelectorAll('.print-page').length));
     assert.deepEqual(roots, [PDF_PAGES]);
     console.log('a second preparePrint replaces the first without a cancel report: ok');
+    await page.close();
+  }
+
+  // 큰 쪽: 캔버스 픽셀 상한으로 해상도를 낮춰 그림을 만든다(빈 쪽이 되지 않는다).
+  {
+    const { page, events } = await open('pdf', '/huge-page.pdf');
+    await page.evaluate(() => window.viewer.preparePrint());
+    const end = await until(events, ['printReady', 'printFailed', 'printCancelled']);
+    assert.equal(end.event, 'printReady');
+    const size = await page.evaluate(async () => {
+      const img = document.querySelector('.print-root img.print-image');
+      await img?.decode();
+      return img && { width: img.naturalWidth, height: img.naturalHeight };
+    });
+    assert.ok(size && size.width * size.height <= 2 ** 24 && size.width > 1000, `큰 쪽 그림 크기: ${JSON.stringify(size)}`);
+    console.log(`a huge PDF page prints as a capped ${size.width}x${size.height} image: ok`);
     await page.close();
   }
 

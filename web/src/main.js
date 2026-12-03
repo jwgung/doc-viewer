@@ -94,7 +94,7 @@ window.viewer = {
   },
   /**
    * 인쇄 준비: 모든 쪽을 인쇄용 층에 그린 뒤 'printReady'(첫 쪽 크기)를 알린다. 그리는 동안 'printProgress'(done, total)를,
-   * cancelPrint()로 멈추면 'printCancelled'를 알린다.
+   * cancelPrint()로 멈추면 'printCancelled'를, 그 밖의 오류면 'printFailed'(message)를 알린다.
    */
   preparePrint: async () => {
     const { preparePrint, PrintCancelled } = await import('./print.js');
