@@ -11,6 +11,9 @@ importers:
       '@file-viewer/doc':
         specifier: file:vendor/file-viewer-doc
         version: file:vendor/file-viewer-doc
+      '@neslinesli93/qpdf-wasm':
+        specifier: 0.3.1
+        version: 0.3.1
       '@rhwp/core':
         specifier: file:vendor/rhwp-core
         version: file:vendor/rhwp-core
@@ -122,6 +125,9 @@ packages:
   '@napi-rs/canvas@1.0.10':
     resolution: {integrity: sha512-V+qptzsGnPMFxEbhwc6eDNMe5eDrfiBIp8qGpuRjAVIX4Kn2zxvwQ1Xco6Fwe+3tYIe3iLW8LM9D+SvjyJhqbQ==}
     engines: {node: '>= 10'}
+
+  '@neslinesli93/qpdf-wasm@0.3.1':
+    resolution: {integrity: sha512-pN6wK7JSq66dtmFpncxPAvuOrILm+sdrm1SI8ZKMCl3TSKKHQeCXoes4p8gXNez8dpEhZ0st+qeN4tLbeCm3kw==}
 
   '@oxc-project/types@0.152.0':
     resolution: {integrity: sha512-oM/5rLBm2tPkg0iBgkH/FOeR3PCDpY19GTgAZjMFM8h9WI9VW7cLgzp6nwtarYKmovavIQZ+Fe/RKX/8C8O/Rw==}
@@ -524,6 +530,8 @@ snapshots:
       '@napi-rs/canvas-win32-arm64-msvc': 1.0.10
       '@napi-rs/canvas-win32-x64-msvc': 1.0.10
     optional: true
+
+  '@neslinesli93/qpdf-wasm@0.3.1': {}
 
   '@oxc-project/types@0.152.0': {}
 

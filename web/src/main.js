@@ -50,6 +50,8 @@ const status = document.getElementById('status');
 let fmt = null;
 let viewer = null;
 let printer = null;
+/** PDF 인쇄 정보 { allowed, original }. pdf 렌더러가 ctx.setPdfPrint로 준다(원본 그대로 인쇄·인쇄 금지). */
+let pdfPrint = null;
 /** 진행 중인 인쇄 준비 { abort, done, superseded }. window.viewer.cancelPrint가 멈추고, 새 준비가 끝나기를 기다린다. */
 let printJob = null;
 let opened = false;
@@ -95,8 +97,11 @@ window.viewer = {
   /**
    * 인쇄 준비: 모든 쪽을 인쇄용 층에 그린 뒤 'printReady'(첫 쪽 크기)를 알린다. 그리는 동안 'printProgress'(done, total)를,
    * cancelPrint()로 멈추면 'printCancelled'를, 그 밖의 오류면 'printFailed'(message)를 알린다.
+   * 작성자가 인쇄를 막은 PDF면 'printBlocked'를 알린다.
+   * original이면(윈도우 셸) PDF는 다시 그리지 않고 원본을 내장 PDF 뷰어로 인쇄한다: 인쇄 창을 띄우기 직전에 'printOriginal'을
+   * 알리고, 그 뒤 인쇄 창은 렌더러가 맡는다. 원본으로 인쇄하지 못하면 지금 방식으로 넘어간다.
    */
-  preparePrint: async () => {
+  preparePrint: async ({ original = false } = {}) => {
     const { preparePrint, PrintCancelled } = await import('./print.js');
     // 이미 준비 중이면 그것을 멈추고 끝나기를 기다린다. 멈춘 작업이 뒷정리(finishPrint)로 새 인쇄용 층을 지우지 않게.
     // 새 작업에 밀려 멈춘 것은 앱에 취소로 알리지 않는다.
@@ -109,6 +114,11 @@ window.viewer = {
     const job = { abort: new AbortController(), done: new Promise((resolve) => (finished = resolve)), superseded: false };
     printJob = job;
     try {
+      if (pdfPrint && !pdfPrint.allowed) {
+        report('printBlocked');
+        return;
+      }
+      if (original && pdfPrint && (await printPdfOriginal(job.abort.signal))) return;
       const size = await preparePrint(viewer, printer, { signal: job.abort.signal, onProgress: (done, total) => report('printProgress', { done, total }) });
       report('printReady', size ?? {});
     } catch (error) {
@@ -236,6 +246,25 @@ function desktopHost() {
   }
 }
 
+/**
+ * PDF를 원본 그대로 인쇄한다(내장 PDF 뷰어). 인쇄 창을 띄웠으면 true. 내장 뷰어가 없거나 원본을 띄우지 못하면 false —
+ * 지금 방식(쪽을 다시 그림)으로 인쇄한다. 멈추면 PrintCancelled를 던진다.
+ */
+async function printPdfOriginal(signal) {
+  const { canPrintOriginal, printOriginal } = await import('./print-original.js');
+  const { PrintCancelled } = await import('./print.js');
+  if (!canPrintOriginal()) return false;
+  try {
+    const bytes = await pdfPrint.original(signal);
+    if (signal.aborted) throw new PrintCancelled();
+    return await printOriginal(bytes, { signal, beforePrint: () => report('printOriginal') });
+  } catch (error) {
+    if (error instanceof PrintCancelled) throw error;
+    console.warn('PDF 원본으로 인쇄하지 못해 쪽을 그려 인쇄함:', error);
+    return false;
+  }
+}
+
 function report(event, data = {}) {
   const payload = JSON.stringify({ event, fmt, ...data });
   const host = window.AndroidViewer ?? desktopHost();
@@ -312,6 +341,13 @@ async function open({ fmt: format, src, name = '', mode = 'scroll', fit, page = 
     /** 쪽 뷰어 없이 인쇄용 쪽을 직접 만드는 렌더러(엑셀): printer(root, { onProgress, checkpoint }) → 첫 쪽 크기 */
     setPrinter(fn) {
       printer = fn;
+    },
+    /**
+     * PDF 인쇄 정보: allowed(작성자가 인쇄를 허락함), original() → 원본 그대로 인쇄할 바이트(암호를 푼 사본일 수 있다).
+     * signal로 멈출 수 있다.
+     */
+    setPdfPrint(info) {
+      pdfPrint = info;
     },
     /** 확대·축소를 스스로 하는 렌더러(그림). 윈도우 셸의 setZoom이 CSS zoom 대신 이 함수를 부른다. */
     setZoomer(fn) {
@@ -393,6 +429,7 @@ async function showFallback(src) {
   // 실패한 렌더러가 남긴 쪽 뷰어 부품(쪽 번호·빠른 이동 손잡이·임시 그리기 영역)을 걷어 낸다.
   viewer = null;
   printer = null;
+  pdfPrint = null;
   document.querySelectorAll('.page-indicator, .scrubber, .offscreen').forEach((el) => el.remove());
   const [{ extractFallback, renderFallback }, bytes] = await Promise.all([import('./fallback.js'), fetchDocument(src)]);
   const extracted = await extractFallback(bytes);

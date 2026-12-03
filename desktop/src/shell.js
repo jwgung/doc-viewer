@@ -48,6 +48,7 @@ const STRINGS = {
     actionFailed: '작업을 하지 못했습니다.',
     pathCopied: '경로를 복사했습니다.',
     printFailed: '인쇄할 쪽을 준비하지 못했습니다.',
+    printBlocked: '작성자가 인쇄를 막아 둔 문서입니다.',
     printPreparing: '인쇄 준비 중',
     printPages: (done, total) => `${done} / ${total}쪽`,
     printCancel: '취소',
@@ -109,6 +110,7 @@ const STRINGS = {
     actionFailed: "Couldn't complete the action.",
     pathCopied: 'Path copied.',
     printFailed: "Couldn't prepare the document for printing.",
+    printBlocked: "The author of this document doesn't allow printing.",
     printPreparing: 'Preparing to print',
     printPages: (done, total) => `${done} / ${total} pages`,
     printCancel: 'Cancel',
@@ -1284,9 +1286,17 @@ window.viewerHost = {
       case 'printReady':
         if (tab.printing === 'preparing') startPrint(tab, data);
         return;
+      case 'printOriginal':
+        // PDF 원본을 내장 PDF 뷰어로 인쇄한다: 인쇄 창과 뒷정리는 렌더러가 맡는다.
+        stopPreparing(tab, false);
+        return;
       case 'printFailed':
         stopPreparing(tab, false);
         toast(t.printFailed);
+        return;
+      case 'printBlocked':
+        stopPreparing(tab, false);
+        toast(t.printBlocked);
         return;
       case 'printCancelled':
         stopPreparing(tab, false);
@@ -1303,6 +1313,9 @@ window.viewerHost = {
 // PRINT_CARD_DELAY_MS 뒤에 보인다.
 
 const PRINT_CARD_DELAY_MS = 300;
+// PDF는 쪽을 다시 그리지 않고 원본을 WebView2 내장 PDF 뷰어로 인쇄한다(쪽 수와 상관없이 인쇄 창이 바로 뜬다).
+// Windows에서만: macOS WKWebView는 iframe 인쇄가 앱 창 인쇄로 바뀐다. 내장 뷰어가 없으면 렌더러가 지금 방식으로 넘어간다.
+const PRINT_ORIGINAL_PDF = navigator.userAgent.includes('Windows');
 
 function createPrintProgress() {
   const el = document.createElement('div');
@@ -1365,7 +1378,7 @@ function requestPrint() {
     tab.print.cardShown = true;
     showPrintProgress(tab.pane);
   }, PRINT_CARD_DELAY_MS);
-  viewerOf(tab).preparePrint();
+  viewerOf(tab).preparePrint({ original: PRINT_ORIGINAL_PDF });
 }
 
 function cancelPrint(tab) {

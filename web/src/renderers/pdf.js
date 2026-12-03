@@ -79,9 +79,26 @@ export async function render(bytes, container, ctx) {
     // 내장하지 않은 표준 글꼴은 기기 글꼴로 대신한다(표준 글꼴 파일 820KB를 넣지 않는다).
     useSystemFonts: true,
   });
+  // 받은 암호는 문서를 닫을 때까지 메모리에만 둔다: 원본 그대로 인쇄할 때 암호를 다시 묻지 않고 푼 사본을 만든다.
+  let password = null;
   task.onPassword = (update, reason) =>
-    ctx.askPassword(reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD).then(update, () => task.destroy());
+    ctx.askPassword(reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD).then((entered) => {
+      password = entered;
+      update(entered);
+    }, () => task.destroy());
   const pdf = await task.promise;
+  // 작성자가 인쇄를 막은 문서(권한에 PRINT가 없음)는 인쇄하지 않는다. 권한은 Set이고, 제한이 없으면 null이다.
+  const permissions = await pdf.getPermissions().catch(() => null);
+  ctx.setPdfPrint({
+    allowed: !permissions || permissions.has(pdfjs.PermissionFlag.PRINT),
+    // 원본 바이트(구간 읽기였으면 나머지도 받는다). 사용자 암호로 연 문서는 그 암호로 푼 사본을 준다.
+    original: async (signal) => {
+      const bytes = await pdf.getData();
+      if (password === null) return bytes;
+      const { decryptPdf } = await import('../print-original.js');
+      return decryptPdf(bytes, password, signal);
+    },
+  });
   const first = (await pdf.getPage(1)).getViewport({ scale: 1 });
   // 모든 쪽 크기를 미리 읽으면 큰 PDF에서 느리므로 첫 쪽 크기로 자리를 잡고, 그릴 때 바로잡는다.
   const sizes = Array.from({ length: pdf.numPages }, () => ({ width: first.width, height: first.height }));
