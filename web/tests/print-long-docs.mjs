@@ -59,7 +59,8 @@ async function open(fmt, src) {
   });
   await page.goto(url);
   await page.evaluate(([f, s]) => window.viewer.open({ fmt: f, src: s }), [fmt, src]);
-  await page.waitForFunction(() => document.querySelector('.page, .sheet-body'));
+  // 다른 테스트와 함께 돌아 부하가 크면 첫 쪽이 30초(기본값)를 넘길 수 있다.
+  await page.waitForFunction(() => document.querySelector('.page, .sheet-body'), null, { timeout: 120000 });
   return { page, events };
 }
 

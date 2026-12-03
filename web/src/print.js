@@ -10,7 +10,7 @@ const PRINT_DPI = 200;
 /** 이만큼(ms)마다 한 번씩만 진행을 알린다(쪽이 가벼우면 수천 번 알리게 된다). */
 const PROGRESS_MS = 100;
 /** 이만큼(ms) 그렸으면 한 번 쉬어 취소 누름·진행 표시가 처리되게 한다. */
-const SLICE_MS = 50;
+const PRINT_SLICE_MS = 50;
 
 /** 취소했을 때 preparePrint가 던지는 오류 */
 export class PrintCancelled extends Error {
@@ -62,11 +62,11 @@ export function throttleProgress(onProgress) {
   };
 }
 
-/** 쪽 사이마다 부른다. SLICE_MS가 지났으면 한 번 쉬고, 취소했으면 PrintCancelled를 던진다. */
+/** 쪽 사이마다 부른다. PRINT_SLICE_MS가 지났으면 한 번 쉬고, 취소했으면 PrintCancelled를 던진다. */
 export function checkpoints(signal) {
   let last = performance.now();
   return async () => {
-    if (performance.now() - last >= SLICE_MS) {
+    if (performance.now() - last >= PRINT_SLICE_MS) {
       await new Promise((resolve) => setTimeout(resolve, 0));
       last = performance.now();
     }
