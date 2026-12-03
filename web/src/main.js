@@ -50,8 +50,8 @@ const status = document.getElementById('status');
 let fmt = null;
 let viewer = null;
 let printer = null;
-/** 진행 중인 인쇄 준비를 멈추는 데 쓴다(window.viewer.cancelPrint). */
-let printAbort = null;
+/** 진행 중인 인쇄 준비 { abort, done, superseded }. window.viewer.cancelPrint가 멈추고, 새 준비가 끝나기를 기다린다. */
+let printJob = null;
 let opened = false;
 /** 쪽 있는 문서의 쪽별 글자(검색용). 렌더러가 ctx.setTextSource로 준다. */
 let textSource = null;
@@ -98,20 +98,29 @@ window.viewer = {
    */
   preparePrint: async () => {
     const { preparePrint, PrintCancelled } = await import('./print.js');
-    printAbort?.abort();
-    const abort = (printAbort = new AbortController());
+    // 이미 준비 중이면 그것을 멈추고 끝나기를 기다린다. 멈춘 작업이 뒷정리(finishPrint)로 새 인쇄용 층을 지우지 않게.
+    // 새 작업에 밀려 멈춘 것은 앱에 취소로 알리지 않는다.
+    if (printJob) {
+      printJob.superseded = true;
+      printJob.abort.abort();
+      await printJob.done;
+    }
+    let finished;
+    const job = { abort: new AbortController(), done: new Promise((resolve) => (finished = resolve)), superseded: false };
+    printJob = job;
     try {
-      const size = await preparePrint(viewer, printer, { signal: abort.signal, onProgress: (done, total) => report('printProgress', { done, total }) });
+      const size = await preparePrint(viewer, printer, { signal: job.abort.signal, onProgress: (done, total) => report('printProgress', { done, total }) });
       report('printReady', size ?? {});
     } catch (error) {
-      if (error instanceof PrintCancelled) report('printCancelled');
-      else report('printFailed', { message: String(error?.message ?? error) });
+      if (!(error instanceof PrintCancelled)) report('printFailed', { message: String(error?.message ?? error) });
+      else if (!job.superseded) report('printCancelled');
     } finally {
-      if (printAbort === abort) printAbort = null;
+      if (printJob === job) printJob = null;
+      finished();
     }
   },
   /** 인쇄 준비를 멈춘다(앱의 진행 표시 '취소'). */
-  cancelPrint: () => printAbort?.abort(),
+  cancelPrint: () => printJob?.abort.abort(),
   finishPrint: async () => (await import('./print.js')).finishPrint(viewer),
   /** 목차 시트를 연다(앱의 '더 보기' → 목차). */
   openOutline: async () => {

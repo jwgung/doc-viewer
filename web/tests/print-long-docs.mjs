@@ -112,6 +112,22 @@ try {
     await page.close();
   }
 
+  // 준비 중에 다시 부르면: 앞 작업은 조용히 멈추고(취소 알림 없음) 새 작업이 모든 쪽을 그린다.
+  {
+    const { page, events } = await open('pdf', '/fixture.pdf');
+    await page.evaluate(() => {
+      window.viewer.preparePrint();
+    });
+    await page.waitForFunction(() => document.querySelectorAll('.print-root .print-page').length >= 3);
+    await page.evaluate(() => window.viewer.preparePrint());
+    const ends = events.filter((event) => ['printReady', 'printFailed', 'printCancelled'].includes(event.event));
+    assert.deepEqual(ends.map((event) => event.event), ['printReady'], `알림: ${JSON.stringify(ends)}`);
+    const roots = await page.evaluate(() => [...document.querySelectorAll('.print-root')].map((root) => root.querySelectorAll('.print-page').length));
+    assert.deepEqual(roots, [PDF_PAGES]);
+    console.log('a second preparePrint replaces the first without a cancel report: ok');
+    await page.close();
+  }
+
   // 표(엑셀 인쇄 경로): 8000행이면 100쪽이 넘는다.
   {
     const { page, events } = await open('csv', '/fixture.csv');
