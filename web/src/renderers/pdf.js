@@ -1,6 +1,7 @@
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { PagedViewer } from '../paged-viewer.js';
+import { placePrintImage, setPrintRatio } from '../print.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -78,9 +79,26 @@ export async function render(bytes, container, ctx) {
     // 내장하지 않은 표준 글꼴은 기기 글꼴로 대신한다(표준 글꼴 파일 820KB를 넣지 않는다).
     useSystemFonts: true,
   });
+  // 받은 암호는 문서를 닫을 때까지 메모리에만 둔다: 원본 그대로 인쇄할 때 암호를 다시 묻지 않고 푼 사본을 만든다.
+  let password = null;
   task.onPassword = (update, reason) =>
-    ctx.askPassword(reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD).then(update, () => task.destroy());
+    ctx.askPassword(reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD).then((entered) => {
+      password = entered;
+      update(entered);
+    }, () => task.destroy());
   const pdf = await task.promise;
+  // 작성자가 인쇄를 막은 문서(권한에 PRINT가 없음)는 인쇄하지 않는다. 권한은 Set이고, 제한이 없으면 null이다.
+  const permissions = await pdf.getPermissions().catch(() => null);
+  ctx.setPdfPrint({
+    allowed: !permissions || permissions.has(pdfjs.PermissionFlag.PRINT),
+    // 원본 바이트(구간 읽기였으면 나머지도 받는다). 사용자 암호로 연 문서는 그 암호로 푼 사본을 준다.
+    original: async (signal) => {
+      const bytes = await pdf.getData();
+      if (password === null) return bytes;
+      const { decryptPdf } = await import('../print-original.js');
+      return decryptPdf(bytes, password, signal);
+    },
+  });
   const first = (await pdf.getPage(1)).getViewport({ scale: 1 });
   // 모든 쪽 크기를 미리 읽으면 큰 PDF에서 느리므로 첫 쪽 크기로 자리를 잡고, 그릴 때 바로잡는다.
   const sizes = Array.from({ length: pdf.numPages }, () => ({ width: first.width, height: first.height }));
@@ -175,7 +193,31 @@ export async function render(bytes, container, ctx) {
     page.cleanup();
   };
 
-  const viewer = new PagedViewer(container, { count: pdf.numPages, sizes, renderInto }, { mode: ctx.mode, fit: ctx.fit });
+  // 인쇄용: 쪽을 인쇄 해상도 비트맵으로 그려 압축 그림(<img>)으로 넣는다(print.js placePrintImage). 캔버스를 쪽마다 남기면
+  // 긴 문서에서 메모리가 모자라다. 글자 층은 인쇄에 쓰이지 않아 만들지 않는다.
+  const printInto = async (index, el) => {
+    const page = await pdf.getPage(index + 1);
+    const base = page.getViewport({ scale: 1 });
+    // 자리는 첫 쪽 크기로 잡혀 있을 수 있으니 이 쪽의 실제 비율로 고친다.
+    setPrintRatio(el, base.width, base.height);
+    // PDF 단위는 1/72인치, CSS 픽셀은 1/96인치
+    const css = 96 / 72;
+    await placePrintImage(
+      el,
+      async (canvasContext, scale) => {
+        try {
+          await page.render({ canvasContext, viewport: page.getViewport({ scale: css * scale }) }).promise;
+        } catch (error) {
+          console.warn(`PDF ${index + 1}쪽을 끝까지 그리지 못함(인쇄):`, error);
+        }
+      },
+      base.width * css,
+      base.height * css,
+    );
+    page.cleanup();
+  };
+
+  const viewer = new PagedViewer(container, { count: pdf.numPages, sizes, renderInto, printInto }, { mode: ctx.mode, fit: ctx.fit });
   ctx.setViewer(viewer);
   // 검색: 쪽 글자를 텍스트 층과 같은 방식(항목을 그대로 이어 붙임)으로 만들어, 그린 뒤 찾은 위치와 맞춘다.
   ctx.setTextSource(async (index) => {

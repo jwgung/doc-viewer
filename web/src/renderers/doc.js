@@ -1,6 +1,6 @@
 import { formatPageNumber } from '@file-viewer/doc/core';
 import { placePage } from '../fit-page.js';
-import { HTML_PRINT_LIMIT, createPager, fillPages, loadPage } from '../paginate.js';
+import { createPager, fillPages, loadPage } from '../paginate.js';
 import { PagedViewer } from '../paged-viewer.js';
 import './doc.css';
 
@@ -52,7 +52,6 @@ export async function render(bytes, container, ctx) {
       return pager.done;
     },
     paginated: pager.finished,
-    printLimit: HTML_PRINT_LIMIT,
     sizes,
     measure: (index) => sizes[index],
     renderInto: async (index, el) => placePage(pageAt(index), index, el, sizes, viewer),

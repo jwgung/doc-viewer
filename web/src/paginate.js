@@ -12,8 +12,6 @@ import { nextTurn } from './next-turn.js';
 const SLACK = 1;
 /** 큰 행을 나눌 때 이 쪽에 이만큼(px)도 못 남기면 나누지 않고 다음 쪽에서 나눈다(두어 줄). */
 const MIN_PIECE = 40;
-/** 쪽이 HTML 글자인 문서(doc·docx)의 인쇄 쪽 수 상한. 쪽 그림(SVG·캔버스)보다 가벼워 기본 상한(100)보다 높다. */
-export const HTML_PRINT_LIMIT = 500;
 /** 한 번에 쪽을 만드는 시간(ms). 이보다 길면 스크롤·터치가 끊긴다. */
 const SLICE_MS = 12;
 

@@ -843,6 +843,25 @@ body.searching #doc {
 .tk-trace { color: #6e7781; }
 
 /* 인쇄·PDF로 저장 */
+/* 긴 문서·PDF의 인쇄용 쪽 비트맵(print.js placePrintImage) */
+.print-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* PDF 원본 그대로 인쇄(print-original.js): 보이지 않게 두되 크기는 남긴다(display:none인 iframe은 내장 PDF 뷰어가 뜨지 않을 수 있다). */
+.print-original {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 @media screen {
   .print-root {
     position: fixed;

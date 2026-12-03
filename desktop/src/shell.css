@@ -728,6 +728,67 @@ iframe {
   padding: 0 12px;
 }
 
+/* 인쇄 준비 진행 카드(shell.js createPrintProgress). 칸의 문서 자리를 덮어 준비 중 문서를 건드리지 않게 한다. */
+.print-progress {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 18%);
+}
+
+.print-card {
+  width: min(320px, calc(100% - 32px));
+  padding: 20px 20px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 22%);
+}
+
+.print-card h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.print-count {
+  min-height: 1.4em;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.print-bar {
+  height: 6px;
+  margin: 14px 0 16px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--accent-soft);
+}
+
+.print-bar > i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.print-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.print-actions .text-button {
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+}
+
 #toast {
   position: fixed;
   left: 50%;
