@@ -50,6 +50,8 @@ const status = document.getElementById('status');
 let fmt = null;
 let viewer = null;
 let printer = null;
+/** 진행 중인 인쇄 준비를 멈추는 데 쓴다(window.viewer.cancelPrint). */
+let printAbort = null;
 let opened = false;
 /** 쪽 있는 문서의 쪽별 글자(검색용). 렌더러가 ctx.setTextSource로 준다. */
 let textSource = null;
@@ -90,16 +92,26 @@ window.viewer = {
     }
     search.open();
   },
-  /** 인쇄 준비: 모든 쪽을 인쇄용 층에 그린 뒤 'printReady'(첫 쪽 크기)를 알린다. */
+  /**
+   * 인쇄 준비: 모든 쪽을 인쇄용 층에 그린 뒤 'printReady'(첫 쪽 크기)를 알린다. 그리는 동안 'printProgress'(done, total)를,
+   * cancelPrint()로 멈추면 'printCancelled'를 알린다.
+   */
   preparePrint: async () => {
-    const { preparePrint, TooManyPagesError, MAX_PRINT_PAGES } = await import('./print.js');
+    const { preparePrint, PrintCancelled } = await import('./print.js');
+    printAbort?.abort();
+    const abort = (printAbort = new AbortController());
     try {
-      const size = await preparePrint(viewer, printer);
+      const size = await preparePrint(viewer, printer, { signal: abort.signal, onProgress: (done, total) => report('printProgress', { done, total }) });
       report('printReady', size ?? {});
     } catch (error) {
-      report('printFailed', { tooManyPages: error instanceof TooManyPagesError, limit: error?.limit ?? MAX_PRINT_PAGES, message: String(error?.message ?? error) });
+      if (error instanceof PrintCancelled) report('printCancelled');
+      else report('printFailed', { message: String(error?.message ?? error) });
+    } finally {
+      if (printAbort === abort) printAbort = null;
     }
   },
+  /** 인쇄 준비를 멈춘다(앱의 진행 표시 '취소'). */
+  cancelPrint: () => printAbort?.abort(),
   finishPrint: async () => (await import('./print.js')).finishPrint(viewer),
   /** 목차 시트를 연다(앱의 '더 보기' → 목차). */
   openOutline: async () => {
@@ -287,7 +299,7 @@ async function open({ fmt: format, src, name = '', mode = 'scroll', fit, page = 
     setSearchProvider(provider) {
       searchProvider = provider;
     },
-    /** 쪽 뷰어 없이 인쇄용 쪽을 직접 만드는 렌더러(엑셀): printer(root, { limit, makeError }) → 첫 쪽 크기 */
+    /** 쪽 뷰어 없이 인쇄용 쪽을 직접 만드는 렌더러(엑셀): printer(root, { onProgress, checkpoint }) → 첫 쪽 크기 */
     setPrinter(fn) {
       printer = fn;
     },

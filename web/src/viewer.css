@@ -843,6 +843,13 @@ body.searching #doc {
 .tk-trace { color: #6e7781; }
 
 /* 인쇄·PDF로 저장 */
+/* 긴 문서·PDF의 인쇄용 쪽 비트맵(print.js placePrintImage) */
+.print-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 @media screen {
   .print-root {
     position: fixed;

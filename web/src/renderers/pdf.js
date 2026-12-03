@@ -1,6 +1,7 @@
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { PagedViewer } from '../paged-viewer.js';
+import { placePrintImage } from '../print.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -175,7 +176,32 @@ export async function render(bytes, container, ctx) {
     page.cleanup();
   };
 
-  const viewer = new PagedViewer(container, { count: pdf.numPages, sizes, renderInto }, { mode: ctx.mode, fit: ctx.fit });
+  // 인쇄용: 쪽을 인쇄 해상도 비트맵으로 그려 압축 그림(<img>)으로 넣는다(print.js placePrintImage). 캔버스를 쪽마다 남기면
+  // 긴 문서에서 메모리가 모자라다. 글자 층은 인쇄에 쓰이지 않아 만들지 않는다.
+  const printInto = async (index, el) => {
+    const page = await pdf.getPage(index + 1);
+    const base = page.getViewport({ scale: 1 });
+    // 자리는 첫 쪽 크기로 잡혀 있을 수 있으니 이 쪽의 실제 비율로 고친다.
+    el.style.aspectRatio = `${base.width} / ${base.height}`;
+    el.style.setProperty('--ratio', String(base.width / base.height));
+    // PDF 단위는 1/72인치, CSS 픽셀은 1/96인치
+    const css = 96 / 72;
+    await placePrintImage(
+      el,
+      async (canvasContext, scale) => {
+        try {
+          await page.render({ canvasContext, viewport: page.getViewport({ scale: css * scale }) }).promise;
+        } catch (error) {
+          console.warn(`PDF ${index + 1}쪽을 끝까지 그리지 못함(인쇄):`, error);
+        }
+      },
+      base.width * css,
+      base.height * css,
+    );
+    page.cleanup();
+  };
+
+  const viewer = new PagedViewer(container, { count: pdf.numPages, sizes, renderInto, printInto }, { mode: ctx.mode, fit: ctx.fit });
   ctx.setViewer(viewer);
   // 검색: 쪽 글자를 텍스트 층과 같은 방식(항목을 그대로 이어 붙임)으로 만들어, 그린 뒤 찾은 위치와 맞춘다.
   ctx.setTextSource(async (index) => {

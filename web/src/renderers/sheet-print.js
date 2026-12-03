@@ -75,10 +75,10 @@ function el(tag, className, style = '', ns = XHTML) {
 }
 
 /**
- * 인쇄용 쪽을 root에 그린다. 너무 많으면 TooManyPagesError(limit)를 던지도록 makeError를 부른다.
+ * 인쇄용 쪽을 root에 그린다. 쪽마다 onProgress(그린 쪽, 전체 쪽)를 알리고 checkpoint()로 쉬며 취소를 확인한다.
  * @returns {Promise<{width: number, height: number}>} 용지 크기(앱이 용지 방향을 고른다)
  */
-export async function buildSheetPrint(grid, root, { file, sheetName, limit, makeError }) {
+export async function buildSheetPrint(grid, root, { file, sheetName, onProgress, checkpoint }) {
   const meta = grid.meta;
   const geo = grid.geo;
   const print = meta.print ?? {};
@@ -122,7 +122,7 @@ export async function buildSheetPrint(grid, root, { file, sheetName, limit, make
   const rowRanges = split(rowTop, r1, r2, (from) => Math.max(20, box.h / scale - titleH(from)), new Set(print.rowBreaks ?? []));
   const pages = [];
   for (const cols of colRanges) for (const rows of rowRanges) pages.push({ rows, cols }); // 아래로 먼저, 그다음 오른쪽
-  if (pages.length > limit) throw makeError(limit);
+  onProgress?.(0, pages.length);
 
   const now = new Date();
   const vars = { pages: pages.length, date: now.toLocaleDateString(), time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), file, sheet: sheetName };
@@ -217,6 +217,8 @@ export async function buildSheetPrint(grid, root, { file, sheetName, limit, make
     };
     band(print.header, m.header * 96, 'header');
     band(print.footer, m.footer * 96, 'footer');
+    onProgress?.(index + 1, pages.length);
+    await checkpoint?.();
   }
   return { width: PW, height: PH };
 }
