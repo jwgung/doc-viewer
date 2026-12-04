@@ -100,9 +100,11 @@ window.viewer = {
    * 작성자가 인쇄를 막은 PDF면 'printBlocked'를 알린다.
    * original이면(윈도우 셸) PDF는 다시 그리지 않고 원본을 내장 PDF 뷰어로 인쇄한다: 인쇄 창을 띄우기 직전에 'printOriginal'을
    * 알리고, 그 뒤 인쇄 창은 렌더러가 맡는다. 원본으로 인쇄하지 못하면 지금 방식으로 넘어간다.
+   * 앱이 PDF를 직접 만들 수 있으면(안드로이드 AndroidPdf) 쪽 SVG를 주는 문서(hwp·hwpx)는 앱에 쪽을 넘기고 'pdfReady'를 알린다.
+   * 그러면 앱이 만든 PDF를 인쇄하고, finishPrint는 부르지 않아도 된다.
    */
   preparePrint: async ({ original = false } = {}) => {
-    const { preparePrint, PrintCancelled } = await import('./print.js');
+    const { preparePrint, exportPdf, PrintCancelled } = await import('./print.js');
     // 이미 준비 중이면 그것을 멈추고 끝나기를 기다린다. 멈춘 작업이 뒷정리(finishPrint)로 새 인쇄용 층을 지우지 않게.
     // 새 작업에 밀려 멈춘 것은 앱에 취소로 알리지 않는다.
     if (printJob) {
@@ -119,7 +121,14 @@ window.viewer = {
         return;
       }
       if (original && pdfPrint && (await printPdfOriginal(job.abort.signal))) return;
-      const size = await preparePrint(viewer, printer, { signal: job.abort.signal, onProgress: (done, total) => report('printProgress', { done, total }) });
+      const onProgress = (done, total) => report('printProgress', { done, total });
+      const sink = globalThis.AndroidPdf;
+      if (sink && viewer?.doc.pdfSvg) {
+        await exportPdf(viewer, sink, { signal: job.abort.signal, onProgress });
+        report('pdfReady', { pages: viewer.doc.count });
+        return;
+      }
+      const size = await preparePrint(viewer, printer, { signal: job.abort.signal, onProgress });
       report('printReady', size ?? {});
     } catch (error) {
       if (error instanceof PrintCancelled) {

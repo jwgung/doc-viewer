@@ -116,8 +116,10 @@ export async function render(bytes, container, ctx) {
       URL.revokeObjectURL(url);
     }
   };
+  // 앱이 PDF를 직접 만드는 인쇄(print.js exportPdf)에 넘길 쪽 SVG.
+  const pdfSvg = async (index) => (await request({ type: 'printSvg', index }, 'printSvg')).svg;
   document.addEventListener('copy', copyParagraphs);
-  const viewer = new PagedViewer(container, { count: opened.pages, sizes: opened.sizes, renderInto, printInto }, { mode: ctx.mode, fit: ctx.fit });
+  const viewer = new PagedViewer(container, { count: opened.pages, sizes: opened.sizes, renderInto, printInto, pdfSvg }, { mode: ctx.mode, fit: ctx.fit });
   ctx.setViewer(viewer);
   // 검색: 쪽 SVG의 글자(화면에 그린 글자와 같은 방식). 큰 문서는 쪽마다 조판 결과를 그려야 해서 시간이 걸린다.
   ctx.setTextSource(async (index) => (await request({ type: 'text', index }, 'text')).text);

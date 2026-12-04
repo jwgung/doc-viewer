@@ -80,6 +80,39 @@ export function checkpoints(signal) {
 }
 
 /**
+ * 앱이 PDF를 직접 만드는 인쇄(안드로이드). 렌더러가 주는 쪽 SVG(doc.pdfSvg)를 차례로 앱의 sink(AndroidPdf)에 넘기면
+ * 앱이 벡터 PDF로 그린다. WebView 인쇄는 모든 쪽을 DOM에 올려야 해서 긴 문서에서 느리고 메모리가 모자라다.
+ * 이 길은 쪽을 하나씩만 들고, 앱이 앞 쪽을 그리는 동안 다음 쪽 SVG를 만든다. sink.page는 앱이 받을 자리가 날 때까지
+ * 기다리므로 몇 쪽이든 메모리가 일정하다.
+ * sink: begin(), page(svg), end() → 성공이면 true, abort()
+ */
+export async function exportPdf(viewer, sink, { onProgress, signal } = {}) {
+  const progress = throttleProgress(onProgress);
+  // 인쇄용 층 그리기와 같이 틈틈이 쉬어 취소·진행 알림이 처리되게 하고, 취소했으면 멈춘다.
+  const checkpoint = checkpoints(signal);
+  const total = viewer.doc.count;
+  const svgOf = viewer.doc.pdfSvg;
+  let next = null;
+  sink.begin();
+  try {
+    progress(0, total);
+    next = svgOf(0);
+    for (let index = 0; index < total; index++) {
+      const svg = await next;
+      next = index + 1 < total ? svgOf(index + 1) : null;
+      await checkpoint();
+      sink.page(svg);
+      progress(index + 1, total);
+    }
+    if (!sink.end()) throw new Error('앱이 PDF를 만들지 못함');
+  } catch (error) {
+    next?.catch(() => {});
+    sink.abort();
+    throw error;
+  }
+}
+
+/**
  * @param {object} options
  * @param {(done: number, total: number) => void} [options.onProgress] 쪽을 하나 그릴 때마다
  * @param {AbortSignal} [options.signal] 취소

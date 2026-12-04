@@ -1,5 +1,5 @@
 diff --git a/src/document_core/commands/document.rs b/src/document_core/commands/document.rs
-index cf2a293..d4cac79 100644
+index cf2a293e..d4cac791 100644
 --- a/src/document_core/commands/document.rs
 +++ b/src/document_core/commands/document.rs
 @@ -170,11 +170,10 @@ impl DocumentCore {
@@ -18,8 +18,71 @@ index cf2a293..d4cac79 100644
          let mut document = parsed.document;
          let hml_metadata = parsed.hml_metadata;
  
+diff --git a/src/document_core/queries/rendering.rs b/src/document_core/queries/rendering.rs
+index c435fd5f..69587300 100644
+--- a/src/document_core/queries/rendering.rs
++++ b/src/document_core/queries/rendering.rs
+@@ -1440,6 +1440,7 @@ impl DocumentCore {
+                 variants.remove(0);
+             }
+             variants.push((fingerprint, layer_tree.clone()));
++            trim_layer_tree_cache(&mut cache, idx);
+         }
+         Ok(layer_tree)
+     }
+@@ -7339,6 +7340,7 @@ impl DocumentCore {
+                 cache.resize_with(idx + 1, || None);
+             }
+             cache[idx] = Some(cloned);
++            trim_page_tree_cache(&mut cache, idx);
+         }
+ 
+         Ok(tree)
+@@ -7367,6 +7369,7 @@ impl DocumentCore {
+                 cache.resize_with(idx + 1, || None);
+             }
+             cache[idx] = Some(tree);
++            trim_page_tree_cache(&mut cache, idx);
+         }
+ 
+         let cache = self.page_tree_cache.borrow();
+@@ -9777,3 +9780,34 @@ mod tests {
+         }
+     }
+ }
++
++/// [doc-viewer] 쪽 렌더 트리 캐시를 최근 쪽 근처로 제한한다. 긴 문서를 처음부터 끝까지 그리면
++/// 캐시가 쪽마다 쌓여(쪽당 약 0.3MB) wasm 메모리가 모자라 죽었다. 지금 쪽에서 멀리 떨어진 항목을 비운다.
++const PAGE_TREE_CACHE_LIMIT: usize = 32;
++fn trim_page_tree_cache(cache: &mut Vec<Option<PageRenderTree>>, idx: usize) {
++    let filled = cache.iter().filter(|slot| slot.is_some()).count();
++    if filled <= PAGE_TREE_CACHE_LIMIT {
++        return;
++    }
++    let half = PAGE_TREE_CACHE_LIMIT / 2;
++    for (i, slot) in cache.iter_mut().enumerate() {
++        if i.abs_diff(idx) > half {
++            *slot = None;
++        }
++    }
++}
++
++/// [doc-viewer] 쪽 레이어 트리 캐시도 같은 방식으로 지금 쪽 근처만 남긴다.
++fn trim_layer_tree_cache<T>(cache: &mut Vec<Vec<T>>, idx: usize) {
++    let filled = cache.iter().filter(|variants| !variants.is_empty()).count();
++    if filled <= PAGE_TREE_CACHE_LIMIT {
++        return;
++    }
++    let half = PAGE_TREE_CACHE_LIMIT / 2;
++    for (i, variants) in cache.iter_mut().enumerate() {
++        if i.abs_diff(idx) > half {
++            variants.clear();
++            variants.shrink_to_fit();
++        }
++    }
++}
 diff --git a/src/model/table.rs b/src/model/table.rs
-index 406dd1b..b002a6f 100644
+index 406dd1b2..b002a6fd 100644
 --- a/src/model/table.rs
 +++ b/src/model/table.rs
 @@ -697,12 +697,17 @@ impl Table {
@@ -47,7 +110,7 @@ index 406dd1b..b002a6f 100644
              let mut next_col = 0usize;
              let mut total = 0u64;
 diff --git a/src/parser/mod.rs b/src/parser/mod.rs
-index e4467db..8eb06e3 100644
+index e4467db3..8eb06e30 100644
 --- a/src/parser/mod.rs
 +++ b/src/parser/mod.rs
 @@ -1585,6 +1585,24 @@ pub fn parse_document_with_metadata_password(
@@ -76,7 +139,7 @@ index e4467db..8eb06e3 100644
      data: &[u8],
      password: Option<&[u8]>,
 diff --git a/src/renderer/height_measurer.rs b/src/renderer/height_measurer.rs
-index 741096c..f7bf193 100644
+index 741096c0..f7bf193d 100644
 --- a/src/renderer/height_measurer.rs
 +++ b/src/renderer/height_measurer.rs
 @@ -767,12 +767,28 @@ fn measured_rows_match_declared(measured: &MeasuredTable, table: &Table, dpi: f6
@@ -143,7 +206,7 @@ index 741096c..f7bf193 100644
              return true;
          }
 diff --git a/src/renderer/layout.rs b/src/renderer/layout.rs
-index 6ee65a4..3ea0a7a 100644
+index 6ee65a45..3ea0a7aa 100644
 --- a/src/renderer/layout.rs
 +++ b/src/renderer/layout.rs
 @@ -3657,6 +3657,16 @@ pub struct LayoutEngine {
@@ -182,7 +245,7 @@ index 6ee65a4..3ea0a7a 100644
      }
  
 diff --git a/src/renderer/layout/table_layout.rs b/src/renderer/layout/table_layout.rs
-index 5360444..13be26f 100644
+index 53604442..13be26f6 100644
 --- a/src/renderer/layout/table_layout.rs
 +++ b/src/renderer/layout/table_layout.rs
 @@ -2188,6 +2188,173 @@ struct HorizontalCellVars {
@@ -735,7 +798,7 @@ index 5360444..13be26f 100644
                          para.controls.iter().enumerate().any(|(control_idx, _)| {
                              stored_square_picture_has_adjacent_text(cell, para_idx, control_idx)
 diff --git a/src/renderer/layout/table_partial.rs b/src/renderer/layout/table_partial.rs
-index d7b7c9c..68c7be8 100644
+index d7b7c9cb..68c7be8f 100644
 --- a/src/renderer/layout/table_partial.rs
 +++ b/src/renderer/layout/table_partial.rs
 @@ -4700,12 +4700,16 @@ impl LayoutEngine {
@@ -765,8 +828,116 @@ index d7b7c9c..68c7be8 100644
                  && table.outer_margin_top > 0
                  && enclosing_cell_ctx.is_none()
                  && !repeat_fragment_outer_margin
+diff --git a/src/renderer/layout/text_measurement.rs b/src/renderer/layout/text_measurement.rs
+index 1a1c56b9..4008d6ff 100644
+--- a/src/renderer/layout/text_measurement.rs
++++ b/src/renderer/layout/text_measurement.rs
+@@ -1013,10 +1013,26 @@ static KOPUB_BATANG_LATIN_0: [u16; 95] = [
+     288, 900, 612, 612, 632, 596, 416, 432, 350, 604, 506, 772, 588, 516, 476, 312, 468, 312, 648,
+ ];
+ 
++/// [doc-viewer] 글꼴 이름이 KoPub 돋움·바탕인지. 글자마다 불려 소문자 변환·부분 문자열 검색이 조판 시간의 큰 몫이었다.
++/// 같은 글꼴이 이어지므로 마지막 이름의 결과를 기억한다(결과는 같다).
++fn kopub_kind(primary_name: &str) -> (bool, bool) {
++    thread_local! {
++        static LAST: std::cell::RefCell<(String, bool, bool)> = std::cell::RefCell::new((String::from("\u{0}"), false, false));
++    }
++    LAST.with(|last| {
++        let mut last = last.borrow_mut();
++        if last.0 != primary_name {
++            let lower = primary_name.to_lowercase();
++            let is_dotum = primary_name.contains("KoPub돋움체") || lower.contains("kopub dotum");
++            let is_batang = primary_name.contains("KoPub바탕체") || lower.contains("kopub batang");
++            *last = (primary_name.to_string(), is_dotum, is_batang);
++        }
++        (last.1, last.2)
++    })
++}
++
+ fn kopub_char_width(primary_name: &str, c: char, font_size: f64) -> Option<f64> {
+-    let lower = primary_name.to_lowercase();
+-    let is_dotum = primary_name.contains("KoPub돋움체") || lower.contains("kopub dotum");
+-    let is_batang = primary_name.contains("KoPub바탕체") || lower.contains("kopub batang");
++    let (is_dotum, is_batang) = kopub_kind(primary_name);
+     if !is_dotum && !is_batang {
+         return None;
+     }
+diff --git a/src/renderer/mod.rs b/src/renderer/mod.rs
+index 9f9251fb..fb41772e 100644
+--- a/src/renderer/mod.rs
++++ b/src/renderer/mod.rs
+@@ -2571,8 +2571,32 @@ pub fn render_font_family_chain(font_family: &str) -> String {
+     render_font_family_chain_for_weight(font_family, false)
+ }
+ 
++thread_local! {
++    /// [doc-viewer] 인쇄용 SVG(renderPageSvgCompact): 글자의 font-family를 체인 끝의 일반 이름(serif 등)만 쓴다.
++    pub static COMPACT_FONT_FAMILY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
++
+ /// `bold` 이면 ExtraLight 를 빼서 Noto Sans KR Regular/Bold 가 매칭되게 한다 (#3772).
++/// [doc-viewer] 글자마다 불리므로 (글꼴, 굵기)별 결과를 기억한다. 문서의 글꼴 수는 적다.
+ pub fn render_font_family_chain_for_weight(font_family: &str, bold: bool) -> String {
++    thread_local! {
++        static CHAINS: std::cell::RefCell<std::collections::HashMap<(String, bool), String>> = std::cell::RefCell::new(std::collections::HashMap::new());
++    }
++    CHAINS.with(|chains| {
++        let mut chains = chains.borrow_mut();
++        if let Some(hit) = chains.get(&(font_family.to_string(), bold)) {
++            return hit.clone();
++        }
++        let chain = render_font_family_chain_for_weight_uncached(font_family, bold);
++        if chains.len() > 512 {
++            chains.clear();
++        }
++        chains.insert((font_family.to_string(), bold), chain.clone());
++        chain
++    })
++}
++
++fn render_font_family_chain_for_weight_uncached(font_family: &str, bold: bool) -> String {
+     let requested = internal_font_family_members(font_family);
+     let Some(primary) = requested.first().copied() else {
+         return generic_fallback_for_weight("", bold);
+diff --git a/src/renderer/svg.rs b/src/renderer/svg.rs
+index a737a03f..9e661ead 100644
+--- a/src/renderer/svg.rs
++++ b/src/renderer/svg.rs
+@@ -3307,7 +3307,15 @@ impl Renderer for SvgRenderer {
+             // [#3772] bold 는 ExtraLight 를 빼서 PDF 굵기를 지킨다.
+             super::render_font_family_chain_for_weight(&style.font_family, style.is_visually_bold())
+         };
++        let font_family = if super::COMPACT_FONT_FAMILY.with(|c| c.get()) {
++            font_family.rsplit(',').next().unwrap_or("").trim().to_string()
++        } else {
++            font_family
++        };
+         let old_hangul_font_family = format!("'Source Han Serif K Old Hangul',{}", font_family);
++        // [doc-viewer] 글자(클러스터)마다 같은 체인을 이스케이프하지 않도록 미리 해 둔다.
++        let font_family_xml = escape_xml(&font_family);
++        let old_hangul_font_family_xml = escape_xml(&old_hangul_font_family);
+ 
+         // [#5821] 압축 장평은 세로도 √r — SSOT 는 condensed_ratio_draw_params.
+         let (font_size, ratio) =
+@@ -3343,13 +3351,13 @@ impl Renderer for SvgRenderer {
+         }
+         let attrs_for_cluster = |cluster_str: &str, fill: &str| {
+             let cluster_font_family = if super::contains_old_hangul_jamo(cluster_str) {
+-                &old_hangul_font_family
++                &old_hangul_font_family_xml
+             } else {
+-                &font_family
++                &font_family_xml
+             };
+             format!(
+                 "font-family=\"{}\" {} fill=\"{}\"{}",
+-                escape_xml(cluster_font_family),
++                cluster_font_family,
+                 base_attrs,
+                 fill,
+                 faux_bold_stroke.map_or_else(String::new, |w| faux_bold_stroke_attr(w, fill)),
 diff --git a/src/renderer/typeset.rs b/src/renderer/typeset.rs
-index cd56863..2bcdd57 100755
+index cd568632..2bcdd576 100755
 --- a/src/renderer/typeset.rs
 +++ b/src/renderer/typeset.rs
 @@ -1821,25 +1821,28 @@ fn rowbreak_row_has_internal_saved_vpos_reset(
@@ -834,7 +1005,7 @@ index cd56863..2bcdd57 100755
  
  /// Whether every text-bearing cell proves, through its stored line segments,
 diff --git a/src/renderer/typeset/table/block/prepare.rs b/src/renderer/typeset/table/block/prepare.rs
-index 0484155..325f768 100644
+index 0484155b..325f768f 100644
 --- a/src/renderer/typeset/table/block/prepare.rs
 +++ b/src/renderer/typeset/table/block/prepare.rs
 @@ -83,15 +83,24 @@ impl TypesetEngine {
@@ -906,7 +1077,7 @@ index 0484155..325f768 100644
                      // native HWP5 RowBreak stores the adjacent text LINE_SEG ladder as
                      // the authoritative row height. Recomputing this whole row from
 diff --git a/src/renderer/typeset/table/continuation/fragment/budget.rs b/src/renderer/typeset/table/continuation/fragment/budget.rs
-index 18464e1..667ab4a 100644
+index 18464e15..667ab4af 100644
 --- a/src/renderer/typeset/table/continuation/fragment/budget.rs
 +++ b/src/renderer/typeset/table/continuation/fragment/budget.rs
 @@ -924,24 +924,27 @@ impl TypesetEngine {
@@ -960,7 +1131,7 @@ index 18464e1..667ab4a 100644
                  || end >= row_count
                  || table.cells.iter().any(|cell| {
 diff --git a/src/renderer/typeset/table/scan/runner.rs b/src/renderer/typeset/table/scan/runner.rs
-index e3b6d3b..a1c037a 100644
+index e3b6d3bf..a1c037ab 100644
 --- a/src/renderer/typeset/table/scan/runner.rs
 +++ b/src/renderer/typeset/table/scan/runner.rs
 @@ -34,6 +34,9 @@ struct ScanStep {
@@ -989,7 +1160,7 @@ index e3b6d3b..a1c037a 100644
              st,
              layout_engine,
 diff --git a/src/renderer/typeset/table/scan/runner/row_step.rs b/src/renderer/typeset/table/scan/runner/row_step.rs
-index 35b4977..f05756f 100644
+index 35b49770..f05756fc 100644
 --- a/src/renderer/typeset/table/scan/runner/row_step.rs
 +++ b/src/renderer/typeset/table/scan/runner/row_step.rs
 @@ -221,11 +221,11 @@ impl TypesetEngine {
@@ -1071,3 +1242,23 @@ index 35b4977..f05756f 100644
          .flat_map(|cell| cell.paragraphs.iter())
          .flat_map(|paragraph| paragraph.controls.iter())
          .all(|control| {
+diff --git a/src/wasm_api.rs b/src/wasm_api.rs
+index 2031085e..36dd09c2 100644
+--- a/src/wasm_api.rs
++++ b/src/wasm_api.rs
+@@ -764,6 +764,15 @@ impl HwpDocument {
+         self.render_page_svg_native(page_num).map_err(|e| e.into())
+     }
+ 
++    /// [doc-viewer] 인쇄용 SVG: renderPageSvg와 같되 글자의 font-family를 일반 이름(serif 등)만 남겨 작게 만든다.
++    #[wasm_bindgen(js_name = renderPageSvgCompact)]
++    pub fn render_page_svg_compact(&self, page_num: u32) -> Result<String, JsValue> {
++        crate::renderer::COMPACT_FONT_FAMILY.with(|c| c.set(true));
++        let svg = self.render_page_svg_native(page_num);
++        crate::renderer::COMPACT_FONT_FAMILY.with(|c| c.set(false));
++        svg.map_err(|e| e.into())
++    }
++
+     /// 명시적인 출력 profile로 특정 페이지를 SVG 문자열로 렌더링한다.
+     #[wasm_bindgen(js_name = renderPageSvgWithProfile)]
+     pub fn render_page_svg_with_profile(

@@ -372,6 +372,7 @@ export const hwpdocument_renderPageCanvasLegacy: (a: number, b: number) => [numb
 export const hwpdocument_renderPageHtml: (a: number, b: number) => [number, number, number, number];
 export const hwpdocument_renderPagePatchToCanvasFilteredWithProfile: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number];
 export const hwpdocument_renderPageSvg: (a: number, b: number) => [number, number, number, number];
+export const hwpdocument_renderPageSvgCompact: (a: number, b: number) => [number, number, number, number];
 export const hwpdocument_renderPageSvgWithProfile: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const hwpdocument_renderPageToCanvas: (a: number, b: number, c: any, d: number) => [number, number];
 export const hwpdocument_renderPageToCanvasFiltered: (a: number, b: number, c: any, d: number, e: number, f: number) => [number, number];
