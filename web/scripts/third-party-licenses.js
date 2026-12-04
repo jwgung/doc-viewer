@@ -11,6 +11,8 @@ const LICENSE_FILE = /^(licen[cs]e|copying|notice)(\.(md|txt|markdown))?$/i;
 const INLINED = { jszip: ['pako'], '@web-ppt/core': ['fflate'] };
 // 패키지 안의 다른 라이선스 파일을 함께 고지해야 하는 것(pdf.js가 싣는 그림 디코더 wasm: OpenJPEG, PDFium JBIG2)
 const EXTRA_FILES = { 'pdfjs-dist': ['wasm/LICENSE_OPENJPEG', 'wasm/LICENSE_PDFJS_OPENJPEG', 'wasm/LICENSE_JBIG2', 'wasm/LICENSE_PDFJS_JBIG2'] };
+// 패키지가 함께 싣지 않은 고지(scripts/licenses/ 아래): qpdf-wasm은 감싼 코드의 ISC만 싣고, wasm 안의 qpdf·libjpeg-turbo·zlib 고지가 없다.
+const OUR_NOTICES = { '@neslinesli93/qpdf-wasm': ['qpdf-wasm.txt'] };
 
 // 경로는 '/'로 맞춰 다룬다(Windows 빌드는 모듈 경로와 path.join 결과가 '\\'로 온다).
 const slashes = (path) => path.replaceAll('\\', '/');
@@ -30,7 +32,10 @@ function collect(id) {
   if (!dir || collected.has(dir)) return;
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
   const files = readdirSync(dir).filter((f) => LICENSE_FILE.test(f)).sort();
-  const text = [...files, ...(EXTRA_FILES[pkg.name] ?? [])].map((f) => readFileSync(join(dir, f), 'utf8').trim()).join('\n\n');
+  const text = [
+    ...[...files, ...(EXTRA_FILES[pkg.name] ?? [])].map((f) => readFileSync(join(dir, f), 'utf8').trim()),
+    ...(OUR_NOTICES[pkg.name] ?? []).map((f) => readFileSync(join(import.meta.dirname, 'licenses', f), 'utf8').trim()),
+  ].join('\n\n');
   collected.set(dir, { name: pkg.name, version: pkg.version, license: pkg.license ?? '(no license information)', text });
   for (const inner of INLINED[pkg.name] ?? []) collect(installedDir(dir, inner) + '/');
 }

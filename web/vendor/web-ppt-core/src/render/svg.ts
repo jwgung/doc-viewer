@@ -4,7 +4,7 @@ import type {
   UnsupportedElement,
 } from '../types';
 import { isOpening, squeezeEm } from './cjk-punct';
-import { autoFitScale, mathOf, paraNeedsSqueeze, renderTextSvg, warpSupported } from './text-svg';
+import { autoFitScale, mathOf, paraNeedsSqueeze, renderTextSvg, textBoxHeight, warpSupported } from './text-svg';
 
 /** Schema → SVG 字符串。defs id 全局唯一，支持同页多实例（主视图 + 缩略图）。 */
 
@@ -590,9 +590,30 @@ function borderLine(s: Stroke | null | undefined, x1: number, y1: number, x2: nu
   return `<line x1="${r(x1)}" y1="${r(y1)}" x2="${r(x2)}" y2="${r(y2)}"${strokeAttrs(stroke, ctx)}/>`;
 }
 
+/**
+ * [doc-viewer] 행 높이. PowerPoint에서 행 높이는 최솟값이고 행은 글에 맞춰 늘어난다. 다른 도구가 만든 파일은 행 높이를
+ * 0(h="0")으로 두고 늘리는 일을 PowerPoint에 맡기기도 하는데, 0을 그대로 쓰면 모든 행이 한 줄에 겹쳐 그려졌다.
+ * 높이가 0인 행만 칸 글 높이(여백 포함)로 정한다. 높이가 적힌 행은 PowerPoint가 배치한 값이라 그대로 둔다
+ * (다시 재면 글꼴 차이로 표가 조금씩 커져 아래 요소와 겹칠 수 있다).
+ */
+function rowHeights(el: TableElement): number[] {
+  return el.rows.map((row) => {
+    if (row.height > 0) return row.height;
+    let height = 0;
+    row.cells.forEach((cell, ci) => {
+      if (cell.merged || cell.rowSpan > 1 || !cell.text || cell.vert) return;
+      const cw = el.colWidths.slice(ci, ci + cell.colSpan).reduce((a, b) => a + b, 0) || el.colWidths[ci] || 0;
+      const [mt, mr, mb, ml] = cell.margins ?? cell.text.insets;
+      height = Math.max(height, textBoxHeight(cell.text, cw - ml - mr) + mt + mb);
+    });
+    return height;
+  });
+}
+
 function renderTable(el: TableElement, ctx: Ctx): string {
   const parts: string[] = [];
   const lines: string[] = [];
+  const heights = rowHeights(el);
   let y = 0;
   el.rows.forEach((row, ri) => {
     let x = 0;
@@ -602,7 +623,7 @@ function renderTable(el: TableElement, ctx: Ctx): string {
         x += el.colWidths[ci] ?? 0;
         return;
       }
-      const ch = el.rows.slice(ri, ri + cell.rowSpan).reduce((a, b) => a + b.height, 0) || row.height;
+      const ch = heights.slice(ri, ri + cell.rowSpan).reduce((a, b) => a + b, 0) || heights[ri];
       const fillVal = cell.fill ? paint(cell.fill, ctx, cw, ch) : 'none';
       const b: CellBorders = cell.borders ?? {};
 
@@ -623,7 +644,7 @@ function renderTable(el: TableElement, ctx: Ctx): string {
       );
       x += el.colWidths[ci] ?? 0;
     });
-    y += row.height;
+    y += heights[ri];
   });
   return wrapEl(el, parts.join('') + lines.join(''), ctx);
 }

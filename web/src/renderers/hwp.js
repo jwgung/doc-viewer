@@ -1,5 +1,9 @@
 import { PagedViewer } from '../paged-viewer.js';
+import { placePrintImage } from '../print.js';
 import { connect } from '../worker-client.js';
+
+/** 이보다 긴 문서는 인쇄할 때 쪽을 비트맵으로 바꾼다(printInto). 쪽 SVG를 그대로 두면 쪽당 수 MB라 수백 쪽을 넘으면 GB 단위가 된다. */
+const VECTOR_PRINT_PAGES = 300;
 
 /**
  * 선택·복사용 글자 층. HWP 쪽은 글자마다 따로 그린 SVG라 그대로 고르면 글자마다 줄이 바뀌므로,
@@ -88,8 +92,34 @@ export async function render(bytes, container, ctx) {
       })
       .catch(() => {});
   };
+  // 인쇄용. 글자 층(선택·복사용)은 인쇄에 쓰이지 않고 쪽마다 조판을 다시 물어 무거우므로 만들지 않는다.
+  // 쪽 SVG는 글자마다 요소라 쪽당 수 MB를 차지한다(300쪽에 약 1.5GB). 긴 문서는 쪽을 비트맵으로 바꿔 압축해 두어
+  // 몇 쪽이든 메모리가 거의 늘지 않게 한다. 짧은 문서는 글자가 가장 또렷한 SVG 그대로 인쇄한다.
+  const rasterPrint = opened.pages > VECTOR_PRINT_PAGES;
+  const printInto = async (index, el) => {
+    const { svg } = await request({ type: 'page', index }, 'page');
+    if (!rasterPrint) {
+      el.classList.add('hwp-page');
+      el.innerHTML = uniqueIds(svg);
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    try {
+      const picture = new Image();
+      picture.src = url;
+      await picture.decode();
+      const { width, height } = opened.sizes[index];
+      await placePrintImage(el, (g, scale) => g.drawImage(picture, 0, 0, width * scale, height * scale), width, height);
+    } catch (error) {
+      console.warn(`HWP ${index + 1}쪽을 인쇄용 그림으로 바꾸지 못함:`, error);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  };
+  // 앱이 PDF를 직접 만드는 인쇄(print.js exportPdf)에 넘길 쪽 SVG.
+  const pdfSvg = async (index) => (await request({ type: 'printSvg', index }, 'printSvg')).svg;
   document.addEventListener('copy', copyParagraphs);
-  const viewer = new PagedViewer(container, { count: opened.pages, sizes: opened.sizes, renderInto }, { mode: ctx.mode, fit: ctx.fit });
+  const viewer = new PagedViewer(container, { count: opened.pages, sizes: opened.sizes, renderInto, printInto, pdfSvg }, { mode: ctx.mode, fit: ctx.fit });
   ctx.setViewer(viewer);
   // 검색: 쪽 SVG의 글자(화면에 그린 글자와 같은 방식). 큰 문서는 쪽마다 조판 결과를 그려야 해서 시간이 걸린다.
   ctx.setTextSource(async (index) => (await request({ type: 'text', index }, 'text')).text);

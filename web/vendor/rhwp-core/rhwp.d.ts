@@ -1963,6 +1963,10 @@ export class HwpDocument {
      */
     renderPageSvg(page_num: number): string;
     /**
+     * [doc-viewer] 인쇄용 SVG: renderPageSvg와 같되 글자의 font-family를 일반 이름(serif 등)만 남겨 작게 만든다.
+     */
+    renderPageSvgCompact(page_num: number): string;
+    /**
      * 명시적인 출력 profile로 특정 페이지를 SVG 문자열로 렌더링한다.
      */
     renderPageSvgWithProfile(page_num: number, profile: string): string;
@@ -2918,6 +2922,7 @@ export interface InitOutput {
     readonly hwpdocument_renderPageHtml: (a: number, b: number) => [number, number, number, number];
     readonly hwpdocument_renderPagePatchToCanvasFilteredWithProfile: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number];
     readonly hwpdocument_renderPageSvg: (a: number, b: number) => [number, number, number, number];
+    readonly hwpdocument_renderPageSvgCompact: (a: number, b: number) => [number, number, number, number];
     readonly hwpdocument_renderPageSvgWithProfile: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly hwpdocument_renderPageToCanvas: (a: number, b: number, c: any, d: number) => [number, number];
     readonly hwpdocument_renderPageToCanvasFiltered: (a: number, b: number, c: any, d: number, e: number, f: number) => [number, number];

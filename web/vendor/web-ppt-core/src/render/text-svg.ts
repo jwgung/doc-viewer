@@ -288,6 +288,11 @@ function textHeight(t: TextBody, boxW: number, scale: number): number {
   );
 }
 
+/** [doc-viewer] 글 상자 폭 boxW(여백 뺀 폭)에 이 글을 배치했을 때의 높이(글자 크기 비율 fontScale 적용). 표 행 높이 맞춤(svg.ts)에 쓴다. */
+export function textBoxHeight(t: TextBody, boxW: number): number {
+  return textHeight(t, Math.max(1, boxW), t.fontScale);
+}
+
 /**
  * `<a:normAutofit/>` 不带 fontScale 时由渲染器自行算缩放。
  *

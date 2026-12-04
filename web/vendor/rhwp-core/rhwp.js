@@ -8874,6 +8874,29 @@ export class HwpDocument {
         }
     }
     /**
+     * [doc-viewer] 인쇄용 SVG: renderPageSvg와 같되 글자의 font-family를 일반 이름(serif 등)만 남겨 작게 만든다.
+     * @param {number} page_num
+     * @returns {string}
+     */
+    renderPageSvgCompact(page_num) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.hwpdocument_renderPageSvgCompact(this.__wbg_ptr, page_num);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
      * 명시적인 출력 profile로 특정 페이지를 SVG 문자열로 렌더링한다.
      * @param {number} page_num
      * @param {string} profile

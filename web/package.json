@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@file-viewer/doc": "file:vendor/file-viewer-doc",
+    "@neslinesli93/qpdf-wasm": "0.3.1",
     "@rhwp/core": "file:vendor/rhwp-core",
     "@web-ppt/core": "file:vendor/web-ppt-core",
     "docx-preview": "file:vendor/docx-preview",

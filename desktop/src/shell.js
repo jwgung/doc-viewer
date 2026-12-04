@@ -48,7 +48,10 @@ const STRINGS = {
     actionFailed: '작업을 하지 못했습니다.',
     pathCopied: '경로를 복사했습니다.',
     printFailed: '인쇄할 쪽을 준비하지 못했습니다.',
-    printTooMany: (n) => `${n}쪽이 넘는 문서는 아직 인쇄할 수 없습니다.`,
+    printBlocked: '작성자가 인쇄를 막아 둔 문서입니다.',
+    printPreparing: '인쇄 준비 중',
+    printPages: (done, total) => `${done} / ${total}쪽`,
+    printCancel: '취소',
     updateAvailable: (version) => `새 버전 ${version}을(를) 설치할 수 있습니다.`,
     updateNow: '지금 업데이트',
     updateLater: '나중에',
@@ -107,7 +110,10 @@ const STRINGS = {
     actionFailed: "Couldn't complete the action.",
     pathCopied: 'Path copied.',
     printFailed: "Couldn't prepare the document for printing.",
-    printTooMany: (n) => `Documents over ${n} pages can't be printed yet.`,
+    printBlocked: "The author of this document doesn't allow printing.",
+    printPreparing: 'Preparing to print',
+    printPages: (done, total) => `${done} / ${total} pages`,
+    printCancel: 'Cancel',
     updateAvailable: (version) => `Version ${version} is available.`,
     updateNow: 'Update now',
     updateLater: 'Later',
@@ -175,7 +181,8 @@ function loadSettings(fmt) {
   return saved?.mode && saved?.fit ? saved : defaultSettings(fmt);
 }
 
-// ---- 탭: { id, name, fmt, pane, frame, button, mode, fit, zoom, page, scroll, lastUsed, loading, hasOutline, hasNotes, notesShown, printing }
+// ---- 탭: { id, name, fmt, pane, frame, button, mode, fit, zoom, page, scroll, lastUsed, loading, hasOutline, hasNotes, notesShown, printing, print }
+// printing: false | 'preparing'(인쇄용 쪽을 그리는 중) | 'printing'(WebView 인쇄 창을 띄움, afterprint를 기다림)
 // 문서는 탭을 처음 볼 때 불러온다(지난번 탭을 여러 개 되살려도 보는 탭만 그린다).
 // 탭을 많이 열어도 메모리가 쌓이지 않게, 최근에 본 MAX_AWAKE개 밖이거나 오래 안 본 탭은 재운다:
 // 렌더러(iframe)를 버리고 보던 상태(쪽·스크롤·확대·보기 방식)만 남겼다가, 다시 보면 그 상태로 새로 불러온다.
@@ -226,6 +233,8 @@ function createPane() {
     Object.assign(document.createElement('span'), { textContent: t.opening }),
   );
   pane.frames.appendChild(pane.loading);
+  pane.print = createPrintProgress();
+  pane.frames.appendChild(pane.print.el);
   pane.el.append(pane.bar, pane.frames);
   // 칸 안(탭 줄·빈 자리)을 누르면 그 칸이 초점 칸이 된다. 문서(iframe) 안을 누른 것은 createFrame이 알린다.
   pane.el.addEventListener('pointerdown', () => focusPane(pane), true);
@@ -368,6 +377,7 @@ function showPaneLoading(pane) {
   const shown = pane.shownPending ?? pane.active;
   pane.loading.hidden = !(pane.shownPending || pane.active?.loading);
   if (shown) pane.loading.querySelector('.loading-name').textContent = shown.name;
+  showPrintProgress(pane);
 }
 
 // ---- 여는 중인 탭: 문서를 고르자마자 탭을 만들고 그 탭에서 로딩 화면을 보인다. 앱이 파일을 열어 형식을 가리는 동안
@@ -657,6 +667,8 @@ function openTab(opened, view = null, select = true, pane = focused) {
     hasNotes: false,
     notesShown: false,
     printing: false,
+    print: null,
+    endPrint: null,
   };
 
   tab.frame = createFrame(tab);
@@ -1266,12 +1278,28 @@ window.viewerHost = {
         if (tab.savedZoom !== 1) viewerOf(tab)?.setZoom(tab.savedZoom);
         tab.savedZoom = 1;
         return;
+      case 'printProgress':
+        if (tab.printing !== 'preparing') return;
+        tab.print.progress = data;
+        if (tab.print.cardShown) showPrintProgress(tab.pane);
+        return;
       case 'printReady':
-        startPrint(tab, data);
+        if (tab.printing === 'preparing') startPrint(tab, data);
+        return;
+      case 'printOriginal':
+        // PDF 원본을 내장 PDF 뷰어로 인쇄한다: 인쇄 창과 뒷정리는 렌더러가 맡는다.
+        stopPreparing(tab, false);
         return;
       case 'printFailed':
-        tab.printing = false;
-        toast(data.tooManyPages ? t.printTooMany(data.limit) : t.printFailed);
+        stopPreparing(tab, false);
+        toast(t.printFailed);
+        return;
+      case 'printBlocked':
+        stopPreparing(tab, false);
+        toast(t.printBlocked);
+        return;
+      case 'printCancelled':
+        stopPreparing(tab, false);
         return;
       default:
         return;
@@ -1281,29 +1309,112 @@ window.viewerHost = {
 };
 
 // ---- 인쇄: 모든 쪽을 인쇄용 층에 그린 뒤(preparePrint → printReady) iframe을 인쇄하고, 끝나면 층을 걷는다.
+// 쪽 수 상한은 없다. 그리는 동안 칸에 진행 카드(쪽 수·막대·취소)를 띄운다. 금방 끝나는 짧은 문서에서 깜빡이지 않게
+// PRINT_CARD_DELAY_MS 뒤에 보인다.
+
+const PRINT_CARD_DELAY_MS = 300;
+// PDF는 쪽을 다시 그리지 않고 원본을 WebView2 내장 PDF 뷰어로 인쇄한다(쪽 수와 상관없이 인쇄 창이 바로 뜬다).
+// Windows에서만: macOS WKWebView는 iframe 인쇄가 앱 창 인쇄로 바뀐다. 내장 뷰어가 없으면 렌더러가 지금 방식으로 넘어간다.
+const PRINT_ORIGINAL_PDF = navigator.userAgent.includes('Windows');
+
+function createPrintProgress() {
+  const el = document.createElement('div');
+  el.className = 'print-progress';
+  el.hidden = true;
+  const card = document.createElement('div');
+  card.className = 'print-card';
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-label', t.printPreparing);
+  const title = Object.assign(document.createElement('h2'), { textContent: t.printPreparing });
+  const count = Object.assign(document.createElement('div'), { className: 'print-count' });
+  count.setAttribute('aria-live', 'polite');
+  const bar = document.createElement('div');
+  bar.className = 'print-bar';
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-label', t.printPreparing);
+  bar.setAttribute('aria-valuemin', '0');
+  const fill = document.createElement('i');
+  bar.appendChild(fill);
+  const cancel = Object.assign(document.createElement('button'), { type: 'button', className: 'text-button', textContent: t.printCancel });
+  const row = Object.assign(document.createElement('div'), { className: 'print-actions' });
+  row.appendChild(cancel);
+  card.append(title, count, bar, row);
+  el.appendChild(card);
+  return { el, count, bar, fill, cancel };
+}
+
+/** 칸에 보이는 탭이 인쇄 준비 중이면 진행 카드를 보인다. */
+function showPrintProgress(pane) {
+  const tab = pane.shownPending ? null : pane.active;
+  const print = tab?.printing === 'preparing' ? tab.print : null;
+  const view = pane.print;
+  const wasHidden = view.el.hidden;
+  view.el.hidden = !print?.cardShown;
+  if (view.el.hidden) {
+    // 카드 안(취소 단추)에 있던 초점은 카드를 띄우기 전 자리로 돌려준다(닫히면 초점이 body로 사라진다).
+    const lost = document.activeElement === document.body || view.el.contains(document.activeElement);
+    if (!wasHidden && lost) (view.returnFocus?.isConnected ? view.returnFocus : $('print')).focus();
+    return;
+  }
+  if (wasHidden) view.returnFocus = document.activeElement;
+  const { done = 0, total = 0 } = print.progress ?? {};
+  view.count.textContent = total ? t.printPages(done, total) : '';
+  view.fill.style.width = total ? `${(100 * done) / total}%` : '0%';
+  view.bar.setAttribute('aria-valuemax', String(total || 1));
+  view.bar.setAttribute('aria-valuenow', String(done));
+  view.cancel.onclick = () => cancelPrint(tab);
+  if (wasHidden) view.cancel.focus();
+}
 
 function requestPrint() {
-  if (!active || active.printing || !viewer()) return;
-  active.printing = true;
-  viewer().preparePrint();
+  const tab = active;
+  if (!tab || !viewerOf(tab) || tab.printing === 'preparing') return;
+  // 지난 인쇄의 afterprint가 오지 않았으면(인쇄 창이 뜨지 않음) 그 인쇄를 정리하고 다시 시작한다.
+  if (tab.printing === 'printing') endPrint(tab);
+  tab.printing = 'preparing';
+  tab.print = { progress: null, cardShown: false };
+  tab.print.timer = setTimeout(() => {
+    if (tab.printing !== 'preparing') return;
+    tab.print.cardShown = true;
+    showPrintProgress(tab.pane);
+  }, PRINT_CARD_DELAY_MS);
+  viewerOf(tab).preparePrint({ original: PRINT_ORIGINAL_PDF });
+}
+
+function cancelPrint(tab) {
+  if (tab?.printing === 'preparing') viewerOf(tab)?.cancelPrint();
+}
+
+/** 인쇄 준비가 끝났다(인쇄 창으로 넘어가거나, 실패·취소). 진행 카드를 걷는다. */
+function stopPreparing(tab, printing) {
+  clearTimeout(tab.print?.timer);
+  tab.print = null;
+  tab.printing = printing;
+  showPrintProgress(tab.pane);
 }
 
 function startPrint(tab, size) {
+  stopPreparing(tab, 'printing');
   const win = tab.frame.contentWindow;
   // 첫 쪽이 가로로 길면 용지도 가로로(Android는 인쇄 속성으로 정한다).
   const orientation = win.document.createElement('style');
   if (size.width > size.height) orientation.textContent = '@page { size: landscape; }';
   win.document.head.appendChild(orientation);
-  win.addEventListener(
-    'afterprint',
-    () => {
-      orientation.remove();
-      win.viewer?.finishPrint();
-      tab.printing = false;
-    },
-    { once: true },
-  );
+  const done = () => endPrint(tab);
+  tab.endPrint = () => {
+    win.removeEventListener('afterprint', done);
+    orientation.remove();
+    win.viewer?.finishPrint();
+  };
+  win.addEventListener('afterprint', done, { once: true });
   win.print();
+}
+
+/** 인쇄 창이 닫혔다(또는 끝내 뜨지 않은 지난 인쇄를 정리한다). 인쇄용 층을 걷는다. */
+function endPrint(tab) {
+  tab.endPrint?.();
+  tab.endPrint = null;
+  tab.printing = false;
 }
 
 // ---- 확대·축소: WebView 전체 확대(상단바까지 커짐) 대신 렌더러가 문서만 키운다(window.viewer.setZoom).
@@ -1400,6 +1511,7 @@ function onKey(e) {
   else if (ctrl && key === '\\' && active) splitTab(active);
   else if (ctrl && key === 'f' && active) viewer()?.openSearch();
   else if (ctrl && key === 'p' && active) requestPrint();
+  else if (e.key === 'Escape' && active?.printing === 'preparing') cancelPrint(active);
   else if (e.key === 'Escape' && active) viewer()?.closeOverlay();
   // 확대 키는 문서가 없어도 막는다(WebView2 확대 조작을 켜 두어 막지 않으면 셸 전체가 커진다. main.rs 참고).
   else if (ctrl && (key === '=' || key === '+')) active && setZoom(active.zoom * ZOOM_STEP);

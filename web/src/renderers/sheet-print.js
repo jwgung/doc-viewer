@@ -3,6 +3,7 @@
 // 눈금선 인쇄, 머리글·바닥글(글자·그림). 용지는 A4로 둔다(앱이 인쇄 화면을 A4로 연다).
 // 쪽마다 SVG(foreignObject) 안에 용지 크기(96dpi px)로 그려, 인쇄할 때 용지 폭에 맞춰 함께 줄고 는다.
 // 칸은 화면 표(SheetGrid)의 paint로 같은 서식을 그대로 그린다.
+import { setPrintRatio } from '../print.js';
 
 const PAPER = { portrait: [794, 1123], landscape: [1123, 794] }; // A4, 96dpi
 const XHTML = 'http://www.w3.org/1999/xhtml';
@@ -75,10 +76,10 @@ function el(tag, className, style = '', ns = XHTML) {
 }
 
 /**
- * 인쇄용 쪽을 root에 그린다. 너무 많으면 TooManyPagesError(limit)를 던지도록 makeError를 부른다.
+ * 인쇄용 쪽을 root에 그린다. 쪽마다 onProgress(그린 쪽, 전체 쪽)를 알리고 checkpoint()로 쉬며 취소를 확인한다.
  * @returns {Promise<{width: number, height: number}>} 용지 크기(앱이 용지 방향을 고른다)
  */
-export async function buildSheetPrint(grid, root, { file, sheetName, limit, makeError }) {
+export async function buildSheetPrint(grid, root, { file, sheetName, onProgress, checkpoint }) {
   const meta = grid.meta;
   const geo = grid.geo;
   const print = meta.print ?? {};
@@ -122,7 +123,7 @@ export async function buildSheetPrint(grid, root, { file, sheetName, limit, make
   const rowRanges = split(rowTop, r1, r2, (from) => Math.max(20, box.h / scale - titleH(from)), new Set(print.rowBreaks ?? []));
   const pages = [];
   for (const cols of colRanges) for (const rows of rowRanges) pages.push({ rows, cols }); // 아래로 먼저, 그다음 오른쪽
-  if (pages.length > limit) throw makeError(limit);
+  onProgress?.(0, pages.length);
 
   const now = new Date();
   const vars = { pages: pages.length, date: now.toLocaleDateString(), time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), file, sheet: sheetName };
@@ -131,8 +132,7 @@ export async function buildSheetPrint(grid, root, { file, sheetName, limit, make
     const th = titleH(rows[0]);
     const tw = titleW(cols[0]);
     const page = el('div', 'page print-page');
-    page.style.aspectRatio = `${PW} / ${PH}`;
-    page.style.setProperty('--ratio', String(PW / PH));
+    setPrintRatio(page, PW, PH);
     const svg = el('svg', '', '', SVG);
     svg.setAttribute('viewBox', `0 0 ${PW} ${PH}`);
     svg.setAttribute('width', '100%');
@@ -217,6 +217,8 @@ export async function buildSheetPrint(grid, root, { file, sheetName, limit, make
     };
     band(print.header, m.header * 96, 'header');
     band(print.footer, m.footer * 96, 'footer');
+    onProgress?.(index + 1, pages.length);
+    await checkpoint?.();
   }
   return { width: PW, height: PH };
 }

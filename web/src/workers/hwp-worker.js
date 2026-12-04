@@ -3,6 +3,7 @@
 //   open(bytes)          → opened{pages, sizes} 또는 opened{needsPassword}(암호 문서: 바이트를 들고 기다린다)
 //   unlock(password)     → opened{pages, sizes} 또는 opened{wrongPassword}
 //   page(index)          → page{index, svg}
+//   printSvg(index)      → printSvg{index, svg} 앱이 PDF로 그릴 쪽 SVG(글꼴 후보 목록을 줄인 것)
 //   text(index)          → text{index, text}  쪽 SVG의 글자(검색용, 화면에 그린 글자와 같게)
 //   layout(index)        → layout{index, runs} 글자 조각의 위치(선택·복사용 글자 층)
 //   outline()            → outline{items}     개요 번호가 붙은 문단(목차용)
@@ -23,6 +24,8 @@ globalThis.measureTextWidth = (font, text) => {
 };
 
 const A4 = { width: 794, height: 1123 };
+// 인쇄용 쪽 SVG에서 글자의 font-family 후보 목록을 끝의 일반 이름만 남긴다.
+const FONT_FAMILY_LIST = /font-family="[^"]*,\s*(serif|sans-serif|monospace)"/g;
 // 측정: 워커 시작부터 wasm 준비·문서 열기까지 걸린 시간('done' 측정값에 함께 실린다).
 const startedAt = performance.now();
 let initMs = 0;
@@ -97,6 +100,11 @@ self.onmessage = async ({ data }) => {
       const t0 = performance.now();
       const svg = doc.renderPageSvg(data.index);
       self.postMessage({ type: 'page', index: data.index, svg, renderMs: Math.round(performance.now() - t0) });
+    } else if (data.type === 'printSvg') {
+      // 앱이 PDF로 그릴 쪽 SVG. 앱은 일반 이름(serif 등)으로만 글꼴을 고르므로 글자마다 붙는 긴 글꼴 후보 목록을 뺀다
+      // (rhwp renderPageSvgCompact + 나머지 글자 경로는 여기서). 쪽 SVG가 3분의 1 이하로 줄어 앱에 넘기고 읽는 시간이 준다.
+      const svg = doc.renderPageSvgCompact(data.index).replace(FONT_FAMILY_LIST, 'font-family="$1"');
+      self.postMessage({ type: 'printSvg', index: data.index, svg });
     } else if (data.type === 'text') {
       self.postMessage({ type: 'text', index: data.index, text: svgText(doc.renderPageSvg(data.index)) });
     } else if (data.type === 'layout') {
