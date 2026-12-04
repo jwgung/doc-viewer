@@ -121,13 +121,14 @@ window.viewer = {
         return;
       }
       if (original && pdfPrint && (await printPdfOriginal(job.abort.signal))) return;
+      const onProgress = (done, total) => report('printProgress', { done, total });
       const sink = globalThis.AndroidPdf;
       if (sink && viewer?.doc.pdfSvg) {
-        await exportPdf(viewer, sink, { signal: job.abort.signal, onProgress: (done, total) => report('printProgress', { done, total }) });
+        await exportPdf(viewer, sink, { signal: job.abort.signal, onProgress });
         report('pdfReady', { pages: viewer.doc.count });
         return;
       }
-      const size = await preparePrint(viewer, printer, { signal: job.abort.signal, onProgress: (done, total) => report('printProgress', { done, total }) });
+      const size = await preparePrint(viewer, printer, { signal: job.abort.signal, onProgress });
       report('printReady', size ?? {});
     } catch (error) {
       if (error instanceof PrintCancelled) {

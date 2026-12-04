@@ -32,7 +32,7 @@ npm `@rhwp/core` 0.8.7 대신 쓰는 같은 API의 빌드다. 조판·렌더 결
 5. 부분 표 렌더에서 제목행 수를 한 번만 구함
 6. `DocumentCore::from_bytes` 경로에서 파서 단계의 본문 봉인을 건너뜀. 로드 픽스업 뒤 같은 봉인을 다시 계산해 덮어쓰던 것이라 최종 봉인 값은 같다(DocInfo 봉인은 그대로)
 
-API·JS 글루는 바꾸지 않았다. `rhwp.js`, `rhwp.d.ts`는 npm 0.8.7과 바이트 단위로 같다(0.8.7-docviewer.3에서 `renderPageSvgCompact` 하나가 더해졌다, 아래).
+API·JS 글루는 바꾸지 않았다. `rhwp.js`, `rhwp.d.ts`는 0.8.7-docviewer.2까지 npm 0.8.7과 바이트 단위로 같았고, 0.8.7-docviewer.3부터 `renderPageSvgCompact` 선언 하나가 더해졌다(아래).
 
 ## 결과가 같은지 확인
 
@@ -76,7 +76,7 @@ wasm-pack build --target web --release --out-dir pkg -- --locked   # wasm-pack 0
 cp pkg/rhwp.js pkg/rhwp_bg.wasm pkg/rhwp.d.ts pkg/rhwp_bg.wasm.d.ts pkg/LICENSE <doc-viewer>/web/vendor/rhwp-core/
 ```
 
-업스트림 npm 배포와 같은 절차(`wasm-pack build --target web --release`, 기본 `wasm-opt -O`)다. `package.json`은 npm 패키지의 것을 따르되 버전만 `0.8.7-docviewer.1`로 표시했다.
+업스트림 npm 배포와 같은 절차(`wasm-pack build --target web --release`, 기본 `wasm-opt -O`)다. `package.json`은 npm 패키지의 것을 따르되 버전만 `0.8.7-docviewer.N`으로 표시한다(지금 값은 `package.json`).
 
 샘플(수 GB)을 빼고 받으려면: `git clone --filter=blob:none --depth 1 --branch v0.8.7 --no-checkout` 뒤 non-cone sparse-checkout으로 `src/ crates/ bindings/ tests/ vendor/ saved/ assets/logo/ ...`만 꺼낸다(빌드에 `saved/*.hwp`, `assets/logo/*.png`가 필요하다).
 
@@ -115,6 +115,7 @@ wasm-bindgen 내부 내보내기만 남기고 `wasm-opt -all -Oz`로 닿지 않�
 5. **`renderPageSvgCompact`** (`wasm_api.rs`): `renderPageSvg`와 같되 글자의 `font-family`를 후보 목록 끝의 일반 이름
    (`serif`·`sans-serif`·`monospace`)만 쓴다. 인쇄용으로, 앱은 일반 이름으로만 글꼴을 고른다. 쪽 SVG가 약 229KB에서 69KB로
    준다(1000쪽 표본). `slim-rhwp.py`의 KEEP에 넣었다. `rhwp.js`·`rhwp.d.ts`에 이 메서드가 더해졌다(나머지는 그대로).
+   이 메서드가 줄이지 않는 나머지 글자 경로의 `font-family`는 `hwp-worker.js`의 `printSvg`가 정규식으로 마저 줄인다.
 
 ### 결과가 같은지 확인
 
