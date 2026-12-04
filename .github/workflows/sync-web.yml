@@ -63,7 +63,8 @@ jobs:
           git push -f origin "$BRANCH"
           body="jwgung/doc-viewer의 web/을 그대로 옮긴다(원본 커밋 https://github.com/jwgung/doc-viewer/commit/$SOURCE). 이 PR은 Sync web to mobile 워크플로가 열고 갱신한다. 이 브랜치에 직접 올린 커밋은 다음 동기화 때 덮어써진다."
           if [ -n "$open" ]; then
-            gh pr edit "$open" --repo "$MOBILE_REPO" --body "$body"
+            # gh pr edit은 리뷰어·담당자를 읽느라 read:org 권한을 요구한다(토큰은 repo만). 본문만 REST로 바꾼다.
+            gh api -X PATCH "repos/$MOBILE_REPO/pulls/$open" -f body="$body" --silent
           else
             gh pr create --repo "$MOBILE_REPO" --base dev --head "$BRANCH" --title "chore(web): sync renderer from doc-viewer" --body "$body"
           fi
