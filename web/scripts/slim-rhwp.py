@@ -18,6 +18,7 @@ KEEP = {
     "hwpdocument_pageCount",
     "hwpdocument_getPageInfo",
     "hwpdocument_renderPageSvg",
+    "hwpdocument_renderPageSvgCompact",
     "hwpdocument_getPageTextLayout",
     "hwpdocument_getOutlineNavigation",
     "init_panic_hook",

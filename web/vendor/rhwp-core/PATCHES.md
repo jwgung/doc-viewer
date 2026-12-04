@@ -3,8 +3,8 @@
 npm `@rhwp/core` 0.8.7 대신 쓰는 같은 API의 빌드다. 조판·렌더 결과는 바꾸지 않고 큰 표가 있는 HWP의 계산 낭비만 없앴다.
 
 - 업스트림: https://github.com/edwardkim/rhwp `v0.8.7` (커밋 `1a76570e833917d15817415a53c09ad61ab3203f`, MIT)
-- 포크 소스: `/home/capalace/Git/rhwp-fork` 브랜치 `perf/a1-hwp-large-docs` (커밋 `e9b04c5`, `a3dcc43`). 원격에는 올리지 않았다.
-- 업스트림 대비 변경: 같은 디렉터리의 `rhwp.patch` (`git diff v0.8.7 HEAD`)
+- 업스트림 대비 변경: 같은 디렉터리의 `rhwp.patch` (업스트림 v0.8.7 작업 트리 기준 `git diff`). 아래 절들의 변경을 모두 담는다.
+- 소스 재현: 업스트림 v0.8.7을 받아 `git apply rhwp.patch` (아래 "빌드 방법").
 
 ## 원인
 
@@ -32,7 +32,7 @@ npm `@rhwp/core` 0.8.7 대신 쓰는 같은 API의 빌드다. 조판·렌더 결
 5. 부분 표 렌더에서 제목행 수를 한 번만 구함
 6. `DocumentCore::from_bytes` 경로에서 파서 단계의 본문 봉인을 건너뜀. 로드 픽스업 뒤 같은 봉인을 다시 계산해 덮어쓰던 것이라 최종 봉인 값은 같다(DocInfo 봉인은 그대로)
 
-API·JS 글루는 바꾸지 않았다. `rhwp.js`, `rhwp.d.ts`는 npm 0.8.7과 바이트 단위로 같다.
+API·JS 글루는 바꾸지 않았다. `rhwp.js`, `rhwp.d.ts`는 npm 0.8.7과 바이트 단위로 같다(0.8.7-docviewer.3에서 `renderPageSvgCompact` 하나가 더해졌다, 아래).
 
 ## 결과가 같은지 확인
 
@@ -70,19 +70,20 @@ API·JS 글루는 바꾸지 않았다. `rhwp.js`, `rhwp.d.ts`는 npm 0.8.7과 �
 ## 빌드 방법
 
 ```bash
-cd /home/capalace/Git/rhwp-fork          # rust-toolchain.toml 이 1.93.1 을 고른다
+git clone --filter=blob:none --depth 1 --branch v0.8.7 https://github.com/edwardkim/rhwp.git rhwp && cd rhwp
+git apply <doc-viewer>/web/vendor/rhwp-core/rhwp.patch   # rust-toolchain.toml 이 1.93.1 을 고른다
 wasm-pack build --target web --release --out-dir pkg -- --locked   # wasm-pack 0.15.0, wasm-bindgen-cli 0.2.127
 cp pkg/rhwp.js pkg/rhwp_bg.wasm pkg/rhwp.d.ts pkg/rhwp_bg.wasm.d.ts pkg/LICENSE <doc-viewer>/web/vendor/rhwp-core/
 ```
 
 업스트림 npm 배포와 같은 절차(`wasm-pack build --target web --release`, 기본 `wasm-opt -O`)다. `package.json`은 npm 패키지의 것을 따르되 버전만 `0.8.7-docviewer.1`로 표시했다.
 
-포크는 샘플(수 GB)을 빼고 받았다: `git clone --filter=blob:none --depth 1 --branch v0.8.7 --no-checkout` 뒤 non-cone sparse-checkout으로 `src/ crates/ bindings/ tests/ vendor/ saved/ ...`만 꺼냈다.
+샘플(수 GB)을 빼고 받으려면: `git clone --filter=blob:none --depth 1 --branch v0.8.7 --no-checkout` 뒤 non-cone sparse-checkout으로 `src/ crates/ bindings/ tests/ vendor/ saved/ assets/logo/ ...`만 꺼낸다(빌드에 `saved/*.hwp`, `assets/logo/*.png`가 필요하다).
 
 ## 보기 전용으로 줄이기 (A5, 0.8.7-docviewer.2)
 
 rhwp는 편집·내보내기·서명 API까지 `HwpDocument` 한 클래스로 내보내서(내보내기 497개) 링커가 안 쓰는 코드를
-지우지 못한다. 위 패치판을 빌드한 뒤 `web/scripts/slim-rhwp.py`로 앱(`hwp-worker.js`)이 부르는 메서드 7개와
+지우지 못한다. 위 패치판을 빌드한 뒤 `web/scripts/slim-rhwp.py`로 앱(`hwp-worker.js`)이 부르는 메서드 7개(0.8.7-docviewer.3부터 8개)와
 wasm-bindgen 내부 내보내기만 남기고 `wasm-opt -all -Oz`로 닿지 않는 코드를 지웠다. `rhwp.js`·`rhwp.d.ts`는 그대로다.
 
 | | 패치판 전체 | 보기 전용 |
@@ -94,5 +95,43 @@ wasm-bindgen 내부 내보내기만 남기고 `wasm-opt -all -Oz`로 닿지 않�
   전체판과 같고, 암호 문서 열기도 같다(노드, 같은 글자 폭 함수).
 - 주의: 남긴 목록 밖의 메서드를 부르면 `wasm.xxx is not a function`으로 실패한다. 새 메서드를 쓰려면
   `slim-rhwp.py`의 `KEEP`에 더하고, 패치판 전체 wasm으로 다시 만든다.
-- 다시 만들기: 포크에서 `wasm-pack build --target web --release --out-dir pkg -- --locked`로 전체판을 만든 뒤
+- 다시 만들기: 패치를 적용한 소스에서 `wasm-pack build --target web --release --out-dir pkg -- --locked`로 전체판을 만든 뒤
   `python3 -I web/scripts/slim-rhwp.py pkg/rhwp_bg.wasm web/vendor/rhwp-core/rhwp_bg.wasm <wasm-opt 경로>`.
+
+## 긴 문서 인쇄 (0.8.7-docviewer.3)
+
+모바일에서 긴 hwp·hwpx를 인쇄할 때 앱이 쪽 SVG를 하나씩 받아 PDF로 그린다(`web/src/print.js` `exportPdf`). 1000쪽을 처음부터
+끝까지 그리게 되어 드러난 메모리 누수와 쪽 SVG 만들기 시간을 줄였다. 화면 보기 출력(`renderPageSvg`)은 바꾸지 않는다.
+
+1. **쪽 캐시 제한** (`document_core/queries/rendering.rs`): 쪽 렌더 트리 캐시(`page_tree_cache`)와 레이어 트리 캐시가 그린 쪽마다
+   쌓이고 비워지지 않았다(쪽당 약 0.3MB). 1000쪽 문서를 다 그리면 wasm 메모리가 416MB까지 늘었고, 3GB 기기(SM-P200)의
+   WebView에서는 700쪽 근처에서 `unreachable`로 죽었다. 캐시가 32쪽을 넘으면 지금 쪽에서 16쪽보다 먼 항목을 비운다.
+   화면에서 긴 문서를 끝까지 넘길 때도 같다.
+2. **KoPub 판정 기억** (`layout/text_measurement.rs` `kopub_kind`): 글자 폭을 잴 때마다 글꼴 이름을 소문자로 바꿔 부분
+   문자열을 찾았다. 같은 글꼴이 이어지므로 마지막 이름의 결과를 기억한다.
+3. **글꼴 후보 목록 기억** (`renderer/mod.rs` `render_font_family_chain_for_weight`): 글자마다 같은 목록을 다시 만들었다.
+   (글꼴, 굵기)별 결과를 기억한다(512개를 넘으면 비운다).
+4. **이스케이프 한 번** (`renderer/svg.rs` `draw_text_positioned`): 글꼴 목록 이스케이프를 클러스터마다 하던 것을 run마다 한 번.
+5. **`renderPageSvgCompact`** (`wasm_api.rs`): `renderPageSvg`와 같되 글자의 `font-family`를 후보 목록 끝의 일반 이름
+   (`serif`·`sans-serif`·`monospace`)만 쓴다. 인쇄용으로, 앱은 일반 이름으로만 글꼴을 고른다. 쪽 SVG가 약 229KB에서 69KB로
+   준다(1000쪽 표본). `slim-rhwp.py`의 KEEP에 넣었다. `rhwp.js`·`rhwp.d.ts`에 이 메서드가 더해졌다(나머지는 그대로).
+
+### 결과가 같은지 확인
+
+이전 판(0.8.7-docviewer.2)과 이 판의 보기 전용 wasm을 노드(같은 글자 폭 함수)에서 비교했다. 대상은 rhwp 저장소 표본 중 400KB
+이하 hwp·hwpx 무작위 200개와 KoPub·굵은 글꼴 표본(열린 192개, 처음 60쪽씩 1106쪽. 손상 표본 10개는 두 판 모두 열지 못함),
+앱 스토어 표본 2개와 그것을 반복한 긴 표본 3개(305쪽).
+
+- 쪽 수, 쪽마다 `getPageInfo`, `renderPageSvg`: 모두 같다.
+- `renderPageSvgCompact`는 `renderPageSvg`에서 `font-family="…, 일반 이름"`을 `font-family="일반 이름"`으로 바꾼 것과 모두 같다.
+
+### 수치 (노드, 1000쪽 hwpx 표본, 모든 쪽을 차례로)
+
+| | 이전 판 | 이 판 |
+|---|---|---|
+| `renderPageSvg` 쪽당 | 7.49ms | 5.10ms |
+| `renderPageSvgCompact` 쪽당 | - | 4.55ms |
+| wasm 메모리 (열기 → 다 그린 뒤) | 115MB → 416MB | 115MB → 115MB |
+
+- SM-P200(RAM 3GB)에서 1001쪽 hwpx를 앱이 PDF로 만드는 데 걸린 시간은 이 판과 앱 쪽 수정을 합쳐 약 49초(쪽 SVG 기다림 약 28초)다.
+- wasm 크기: 전체판 11,846,933 바이트, 보기 전용 7,870,162 바이트(gzip -9 3,085,043, 이전 3,081,082).
