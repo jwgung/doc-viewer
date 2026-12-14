@@ -580,21 +580,23 @@ function readRows(xml, tags, state, builder, context) {
       }
       const end = xml.indexOf(tags.cEnd, gt);
       if (end < 0) break;
+      // 셀 본문 안에서만 찾는다. 조각 전체에서 찾으면 <v>가 없는 셀(inlineStr 등)마다 조각 끝까지 훑어 O(n²)가 된다.
+      const body = xml.slice(gt, end);
       let value = null;
-      const v0 = xml.indexOf(tags.v, gt);
-      if (v0 >= 0 && v0 < end && isDelimiter(xml.charCodeAt(v0 + tags.v.length))) {
-        const vs = xml.indexOf('>', v0) + 1;
-        if (xml.charCodeAt(vs - 2) !== 47) {
-          const ve = xml.indexOf(tags.vEnd, vs);
-          value = xml.slice(vs, ve < 0 || ve > end ? end : ve);
+      const v0 = body.indexOf(tags.v);
+      if (v0 >= 0 && isDelimiter(body.charCodeAt(v0 + tags.v.length))) {
+        const vs = body.indexOf('>', v0) + 1;
+        if (body.charCodeAt(vs - 2) !== 47) {
+          const ve = body.indexOf(tags.vEnd, vs);
+          value = body.slice(vs, ve < 0 ? body.length : ve);
         } else value = '';
       }
       if (type === 3) {
-        const s0 = xml.indexOf(tags.is, gt);
-        if (s0 >= 0 && s0 < end) {
-          const ss = xml.indexOf('>', s0) + 1;
-          const se = xml.indexOf(tags.isEnd, ss);
-          builder.add(row, col, STR, context.addString(richText(xml.slice(ss, se < 0 || se > end ? end : se))), xf);
+        const s0 = body.indexOf(tags.is);
+        if (s0 >= 0) {
+          const ss = body.indexOf('>', s0) + 1;
+          const se = body.indexOf(tags.isEnd, ss);
+          builder.add(row, col, STR, context.addString(richText(body.slice(ss, se < 0 ? body.length : se))), xf);
         } else if (value != null) builder.add(row, col, STR, context.addString(unescapeXml(value)), xf);
         else builder.add(row, col, BLANK, 0, xf);
       } else if (value == null || (value === '' && type !== 2)) {
