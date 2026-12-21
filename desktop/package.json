@@ -5,6 +5,7 @@
   "description": "Windows·macOS·Linux에서 공용 웹 렌더러(web/)로 문서를 여는 Tauri 셸",
   "scripts": {
     "build:front": "pnpm --dir ../web build && node scripts/build-front.js",
+    "test": "node ../web/scripts/run-tests.mjs --dir=tests",
     "dev": "tauri dev",
     "build": "tauri build"
   },

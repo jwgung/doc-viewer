@@ -114,7 +114,7 @@ pnpm tauri dev      # run in development
 pnpm tauri build    # build installers for your OS
 ```
 
-Renderer tests (Node and Playwright Chromium; run `pnpm --dir web exec playwright install chromium` once): `pnpm --dir web test`, or name files: `pnpm --dir web test sheet-zoom`. CI runs them on every pull request.
+Renderer tests (Node and Playwright Chromium; run `pnpm --dir web exec playwright install chromium` once): `pnpm --dir web test`, or name files: `pnpm --dir web test sheet-zoom`. Desktop shell tests: `pnpm --dir desktop build:front`, then `pnpm --dir desktop test`. CI runs all of them on every pull request.
 
 Project layout:
 

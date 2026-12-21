@@ -114,7 +114,7 @@ pnpm tauri dev      # 개발 실행
 pnpm tauri build    # 지금 운영체제용 설치 파일
 ```
 
-렌더러 시험(Node와 Playwright Chromium. 처음 한 번 `pnpm --dir web exec playwright install chromium`): `pnpm --dir web test`, 파일만 골라 `pnpm --dir web test sheet-zoom`. CI가 PR마다 돌립니다.
+렌더러 시험(Node와 Playwright Chromium. 처음 한 번 `pnpm --dir web exec playwright install chromium`): `pnpm --dir web test`, 파일만 골라 `pnpm --dir web test sheet-zoom`. 데스크톱 셸 시험은 `pnpm --dir desktop build:front` 뒤 `pnpm --dir desktop test`. CI가 PR마다 모두 돌립니다.
 
 구조:
 
