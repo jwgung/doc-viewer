@@ -8,7 +8,7 @@ XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['first', 1], ['seco
 XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['other']]), 'Sheet 2');
 const fixture = XLSX.write(book, { type: 'buffer', bookType: 'xlsx' });
 const server = await createServer({
-  server: { port: 0 },
+  server: { host: '127.0.0.1', port: 0 },
   plugins: [{ name: 'sheet-zoom-fixture', configureServer(vite) {
     vite.middlewares.use('/fixture.xlsx', (_req, res) => {
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
