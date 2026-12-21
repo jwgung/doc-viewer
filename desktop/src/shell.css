@@ -807,3 +807,27 @@ iframe {
 #toast.shown {
   opacity: 1;
 }
+
+/* ---- 슬라이드 쇼: 상단바·탐색기·탭 줄·다른 칸을 감추고 그 탭의 칸을 창 가득 펼친다(칸 요소는 옮기지 않는다). */
+
+body.presenting > .toolbar,
+body.presenting > .update-bar,
+body.presenting #explorer,
+body.presenting #explorer-resizer,
+body.presenting .split-resizer,
+body.presenting .presenting-pane > .tabs {
+  display: none;
+}
+
+body.presenting .pane:not(.presenting-pane) {
+  visibility: hidden;
+}
+
+body.presenting .presenting-pane {
+  position: fixed;
+  inset: 0 !important;
+  z-index: 50;
+  width: auto !important;
+  height: auto !important;
+  background: #000;
+}

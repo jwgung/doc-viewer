@@ -20,6 +20,7 @@ const STRINGS = {
     search: '찾기 (Ctrl+F)',
     outline: '목차',
     notes: '발표자 노트',
+    slideshow: '슬라이드 쇼 (F5, 지금 슬라이드부터 Shift+F5)',
     print: '인쇄 (Ctrl+P)',
     zoom: '확대·축소',
     zoomIn: '확대 (Ctrl++)',
@@ -82,6 +83,7 @@ const STRINGS = {
     search: 'Find (Ctrl+F)',
     outline: 'Contents',
     notes: 'Speaker notes',
+    slideshow: 'Slide show (F5, from this slide Shift+F5)',
     print: 'Print (Ctrl+P)',
     zoom: 'Zoom',
     zoomIn: 'Zoom in (Ctrl++)',
@@ -146,6 +148,7 @@ const appWindow = getCurrentWebviewWindow();
 const $ = (id) => document.getElementById(id);
 const viewButton = $('view-menu');
 const notesButton = $('notes');
+const slideshowButton = $('slideshow');
 const outlineButton = $('outline');
 const zoomLabel = $('zoom-reset');
 
@@ -665,6 +668,7 @@ function openTab(opened, view = null, select = true, pane = focused) {
     lastUsed: 0,
     hasOutline: false,
     hasNotes: false,
+    hasSlideshow: false,
     notesShown: false,
     printing: false,
     print: null,
@@ -745,7 +749,7 @@ function dropRenderer(tab) {
   viewerOf(tab)?.closeOverlay(); // 모아 두던 읽던 위치를 바로 알리게 한다(검색 막대도 닫힌다).
   // 되살린 확대를 아직 적용하기 전(그리는 중)이면 그 값을 그대로 둔다.
   if (tab.frame.src && tab.savedZoom === 1) tab.savedZoom = tab.zoom;
-  Object.assign(tab, { zoom: 1, loading: false, hasOutline: false, hasNotes: false, notesShown: false });
+  Object.assign(tab, { zoom: 1, loading: false, hasOutline: false, hasNotes: false, hasSlideshow: false, notesShown: false });
   const old = tab.frame;
   tab.frame = createFrame(tab);
   old.remove();
@@ -1229,6 +1233,7 @@ function showToolbar() {
   );
   outlineButton.hidden = !tab.hasOutline;
   notesButton.hidden = !tab.hasNotes;
+  slideshowButton.hidden = !tab.hasSlideshow;
   notesButton.setAttribute('aria-pressed', String(tab.notesShown));
   zoomLabel.textContent = `${Math.round(tab.zoom * 100)}%`;
 }
@@ -1256,6 +1261,12 @@ window.viewerHost = {
       case 'notes':
         tab.hasNotes = true;
         break;
+      case 'slideshow':
+        tab.hasSlideshow = true;
+        break;
+      case 'slideshowEnd':
+        endPresenting(tab, data.page);
+        return;
       case 'shrink':
         tab.zoom = data.value;
         saveSession();
@@ -1463,6 +1474,36 @@ addEventListener('wheel', onWheel, { passive: false });
 $('search').addEventListener('click', () => viewer()?.openSearch());
 outlineButton.addEventListener('click', () => viewer()?.openOutline());
 $('print').addEventListener('click', requestPrint);
+slideshowButton.addEventListener('click', () => startPresenting(false));
+
+// ---- 슬라이드 쇼: 셸은 창을 전체 화면으로 하고 다른 칸·상단바·탐색기를 감춘 채 그 탭의 문서 자리를 창 가득 펼친다.
+// 넘기기·끝내기는 렌더러(web/src/slideshow.js)가 맡고, 끝나면 'slideshowEnd'를 알린다.
+
+/** 슬라이드 쇼 중인 탭 */
+let presenting = null;
+
+async function startPresenting(fromCurrent) {
+  const tab = active;
+  if (presenting || !tab?.hasSlideshow || tab.loading) return;
+  presenting = tab;
+  hideMenu();
+  tab.pane.el.classList.add('presenting-pane');
+  document.body.classList.add('presenting');
+  await appWindow.setFullscreen(true).catch(() => {});
+  tab.frame.focus();
+  await viewerOf(tab)?.startSlideshow(fromCurrent);
+}
+
+function endPresenting(tab, page) {
+  if (presenting !== tab) return;
+  presenting = null;
+  tab.pane.el.classList.remove('presenting-pane');
+  document.body.classList.remove('presenting');
+  appWindow.setFullscreen(false).catch(() => {});
+  if (page !== undefined) tab.page = page;
+  saveSession();
+}
+
 notesButton.addEventListener('click', () => {
   active.notesShown = !active.notesShown;
   viewer()?.setNotes(active.notesShown);
@@ -1503,7 +1544,13 @@ viewButton.addEventListener('click', () => {
 function onKey(e) {
   const ctrl = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
-  if (ctrl && key === 'o') pickFolder();
+  // 슬라이드 쇼 중에는 넘기기·끝내기를 렌더러(slideshow.js)가 받는다. 셸 단축키(탭 닫기 등)는 쓰지 않는다.
+  if (presenting) {
+    if (ctrl && ['w', 'o', 'p', 'f', 'tab', '\\', '=', '+', '-', '0'].includes(key)) e.preventDefault();
+    return;
+  }
+  if (key === 'f5' && !ctrl && active?.hasSlideshow) startPresenting(e.shiftKey);
+  else if (ctrl && key === 'o') pickFolder();
   else if (ctrl && key === 'tab') cycleTab(e.shiftKey ? -1 : 1);
   else if (ctrl && e.shiftKey && key === 't') reopenClosedTab();
   else if (ctrl && key === 'w' && focused?.shownPending) closePendingTab(focused.shownPending);
