@@ -11,7 +11,7 @@ export const require = createRequire(new URL('../../../web/package.json', import
 const { chromium } = require('playwright');
 
 const dist = fileURLToPath(new URL('../../dist/', import.meta.url));
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json' };
 const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1);
 
 /** src-tauri/src/main.rs의 명령 가운데 셸이 쓰는 것. handlers로 더하거나 바꾼다: { 명령: (args, app) => 결과 } */
@@ -138,6 +138,7 @@ export async function openShell({ locale = 'ko-KR', viewport = { width: 1200, he
   const page = await browser.newPage({ locale, viewport });
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
+  page.on('console', (message) => message.type() === 'error' && console.error(`[console] ${message.text()}`));
   await page.exposeFunction('__invoke', async (command, args) => {
     try {
       return { value: (await app.invoke(command, args)) ?? null };
