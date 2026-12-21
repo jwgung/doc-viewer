@@ -73,6 +73,7 @@ select {
 /* 문서를 열기 전에는 문서 단추를, 쪽 없는 문서에서는 보기 방식·맞춤을 숨긴다. */
 body:not(.has-doc) .doc-only,
 body:not(.paged) .paged-only,
+body:not(.split) .split-only,
 [hidden] {
   display: none !important;
 }

@@ -94,6 +94,38 @@ window.viewer = {
     }
     search.open();
   },
+  /** 쪽 있는 문서에서 그 쪽(0부터)으로 간다(폴더 검색 결과를 이미 열린 탭에서 열 때). */
+  goToPage: (index) => viewer?.goTo(Math.max(0, Math.min(index, viewer.doc.count - 1))),
+  /**
+   * 나눈 화면 함께 스크롤(데스크톱 셸): 지금 보는 자리. 쪽 있는 문서는 { page, within(그 쪽에서 내려온 비율) },
+   * 모든 문서는 { ratio(문서 전체에서 내려온 비율) }도 준다(쪽 있는 문서와 없는 문서를 나란히 볼 때 쓴다).
+   */
+  getSyncPosition: () => {
+    const max = document.documentElement.scrollHeight - innerHeight;
+    const position = { ratio: max > 0 ? scrollY / max : 0 };
+    if (!viewer) return position;
+    if (viewer.mode !== 'scroll' || !viewer.slots) return { ...position, page: viewer.current, within: 0 };
+    const slot = viewer.pageAt(0) ?? viewer.slots[viewer.current];
+    if (!slot) return position;
+    const rect = slot.getBoundingClientRect();
+    return { ...position, page: viewer.slots.indexOf(slot), within: Math.max(0, Math.min(1, -rect.top / rect.height)) };
+  },
+  /** getSyncPosition이 준 자리로 간다. 쪽 있는 문서끼리는 쪽과 쪽 안 비율로, 그 밖에는 전체 비율로 맞춘다. */
+  setSyncPosition: (position) => {
+    if (viewer && position.page !== undefined) {
+      const page = Math.max(0, Math.min(position.page, viewer.doc.count - 1));
+      if (viewer.mode !== 'scroll' || !viewer.slots) {
+        if (viewer.current !== page) viewer.goTo(page);
+        return;
+      }
+      const slot = viewer.slots[page];
+      if (!slot) return;
+      scrollTo(scrollX, slot.getBoundingClientRect().top + scrollY + position.within * slot.offsetHeight);
+      return;
+    }
+    const max = document.documentElement.scrollHeight - innerHeight;
+    if (max > 0) scrollTo(scrollX, position.ratio * max);
+  },
   /**
    * 인쇄 준비: 모든 쪽을 인쇄용 층에 그린 뒤 'printReady'(첫 쪽 크기)를 알린다. 그리는 동안 'printProgress'(done, total)를,
    * cancelPrint()로 멈추면 'printCancelled'를, 그 밖의 오류면 'printFailed'(message)를 알린다.
@@ -334,6 +366,8 @@ async function open({ fmt: format, src, name = '', mode = 'scroll', fit, page = 
       paged.onPageChange = (index) => {
         reportPosition({ page: index });
         showNotes();
+        // 같은 창의 앱(데스크톱 셸의 나눈 화면 함께 스크롤)이 바로 알 수 있게 창에도 알린다(위치 알림은 묶어서 늦게 간다).
+        dispatchEvent(new CustomEvent('viewerpagechange', { detail: index }));
       };
     },
     askPassword(incorrect) {

@@ -20,6 +20,7 @@ const STRINGS = {
     search: '찾기 (Ctrl+F)',
     outline: '목차',
     notes: '발표자 노트',
+    syncScroll: '나눈 화면 함께 스크롤',
     print: '인쇄 (Ctrl+P)',
     zoom: '확대·축소',
     zoomIn: '확대 (Ctrl++)',
@@ -82,6 +83,7 @@ const STRINGS = {
     search: 'Find (Ctrl+F)',
     outline: 'Contents',
     notes: 'Speaker notes',
+    syncScroll: 'Scroll split panes together',
     print: 'Print (Ctrl+P)',
     zoom: 'Zoom',
     zoomIn: 'Zoom in (Ctrl++)',
@@ -526,6 +528,7 @@ async function openWithPendingTab(pane, entry, open, index = Infinity) {
  */
 function applyLayout(save = true) {
   docs.classList.toggle('split', panes.length > 1);
+  document.body.classList.toggle('split', panes.length > 1);
   // 끌던 경계선이 지워지면(끄는 중 Ctrl+W로 칸이 사라짐) pointerup이 오지 않으므로 끄는 상태를 여기서 푼다.
   document.body.classList.remove('resizing', 'rows');
   for (const resizer of splitResizers.splice(0)) resizer.remove();
@@ -723,6 +726,9 @@ function createFrame(tab) {
     win?.addEventListener('click', blockExternalLink, true);
     // 문서 안을 누르면 그 칸이 초점 칸이 된다(iframe 안 포인터는 셸 칸까지 올라오지 않는다).
     win?.addEventListener('pointerdown', () => focusPane(tab.pane), true);
+    // 나눈 화면 함께 스크롤: 이 탭이 움직이면 다른 칸의 보이는 탭을 같은 자리로 옮긴다.
+    win?.addEventListener('scroll', () => followScroll(tab), { passive: true });
+    win?.addEventListener('viewerpagechange', () => followScroll(tab));
   });
   tab.pane.frames.appendChild(frame);
   return frame;
@@ -1863,6 +1869,42 @@ async function showFolder(folder) {
   tree.replaceChildren();
   if (folder) await fill(tree, folder.path);
 }
+
+// ---- 나눈 화면 함께 스크롤: 켜 두면 한 칸에서 스크롤하거나 쪽을 넘길 때 다른 칸의 보이는 탭도 같은 자리로 간다.
+// 쪽 있는 문서끼리는 같은 쪽과 쪽 안 위치로, 그 밖에는 문서 전체에서 내려온 비율로 맞춘다(web/src/main.js getSyncPosition).
+// 따라 움직인 칸이 보낸 스크롤은 잠깐 무시해 서로 되받아 흔들리지 않게 한다.
+
+let syncScroll = loadPref('syncScroll') ?? false;
+/** 따라 움직인 탭이 보낸 스크롤을 무시하는 시간(ms) */
+const SYNC_ECHO_MS = 120;
+let syncFrame = 0;
+
+function setSyncScroll(on) {
+  syncScroll = on;
+  savePref('syncScroll', on);
+  $('sync-scroll').setAttribute('aria-pressed', String(on));
+  if (on && active) followScroll(active, true);
+}
+
+function followScroll(source, now = false) {
+  if (!syncScroll || panes.length < 2 || source.pane.active !== source || performance.now() < (source.syncEcho ?? 0)) return;
+  const sync = () => {
+    syncFrame = 0;
+    const position = viewerOf(source)?.getSyncPosition?.();
+    if (!position) return;
+    for (const pane of panes) {
+      const target = pane.active;
+      if (!target || target === source || pane === source.pane || !viewerOf(target)?.setSyncPosition) continue;
+      target.syncEcho = performance.now() + SYNC_ECHO_MS;
+      viewerOf(target).setSyncPosition(position);
+    }
+  };
+  if (now) sync();
+  else if (!syncFrame) syncFrame = requestAnimationFrame(sync);
+}
+
+$('sync-scroll').setAttribute('aria-pressed', String(syncScroll));
+$('sync-scroll').addEventListener('click', () => setSyncScroll(!syncScroll));
 
 async function pickFolder() {
   const folder = await invoke('pick_folder');
