@@ -115,6 +115,11 @@ export async function render(bytes, container, ctx) {
       grid.reveal(hit.row, hit.col);
     },
     clear: () => grid.clearFound(),
+    /** 폴더 검색: 숨기지 않은 시트마다 모든 칸의 표시 문자열 { label: 시트 이름, sheet, text } */
+    async texts() {
+      const reply = await request({ type: 'text', index: ++requestId }, 'text');
+      return reply.sheets.map(({ sheet, text }) => ({ label: all.find((s) => s.index === sheet)?.name ?? '', sheet, text }));
+    },
   });
   wanted = opened.initial;
   highlight(opened.initial);

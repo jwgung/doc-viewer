@@ -61,6 +61,9 @@ struct Documents {
     folder: Mutex<Option<PathBuf>>,
     /// 최근에 닫은 탭(번호 → 파일, 오래된 것부터). Ctrl+Shift+T로 다시 열 때 셸은 번호만 알므로 파일을 여기 남겨 둔다.
     closed: Mutex<VecDeque<(u64, PathBuf)>>,
+    /// 폴더 검색이 글자를 뽑으려고 잠깐 연 문서(번호 → 파일). 탭 번호와 따로 두어, 같은 파일을 탭으로 열어도 이 번호를
+    /// 다시 쓰지 않고 다 읽은 뒤 닫아도 탭이 끊기지 않는다. 번호는 탭과 같은 next_id에서 받는다.
+    searching: Mutex<HashMap<u64, PathBuf>>,
 }
 
 /// 다시 열 수 있게 남겨 두는 닫은 탭 수(셸의 닫은 탭 목록과 같다)
@@ -189,6 +192,49 @@ fn list_entries(dir: &Path, extensions: &[String]) -> std::io::Result<Vec<Entry>
         .collect();
     entries.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
     Ok(entries)
+}
+
+/// 폴더 검색이 훑는 문서 하나. modified(밀리초)·size가 같으면 앞서 뽑은 글자를 다시 쓴다.
+#[derive(Serialize)]
+struct Document {
+    name: String,
+    path: String,
+    /// 고른 폴더에서 이 파일이 든 폴더까지(구분자는 '/'). 바로 아래면 빈 글자.
+    folder: String,
+    size: u64,
+    modified: u64,
+}
+
+/// 폴더 검색이 훑는 문서 수와 폴더 깊이의 상한(아주 큰 폴더를 골라도 끝없이 돌지 않게)
+const MAX_SEARCH_DOCUMENTS: usize = 2000;
+const MAX_SEARCH_DEPTH: usize = 12;
+
+/// root 아래(하위 폴더 포함) 확장자가 맞는 파일. 탐색기와 같이 숨김·오피스 임시 파일은 빼고, 폴더 바로가기는 따라가지 않는다
+/// (자기 자신을 가리키는 링크로 끝없이 돌지 않게). 탐색기를 다 펼친 순서(폴더 먼저, 이름순)로 돌려준다.
+fn walk_documents(root: &Path, extensions: &[String]) -> Vec<Document> {
+    fn walk(root: &Path, dir: &Path, depth: usize, extensions: &[String], found: &mut Vec<Document>) {
+        let Ok(entries) = list_entries(dir, extensions) else { return };
+        for entry in entries {
+            if found.len() >= MAX_SEARCH_DOCUMENTS {
+                return;
+            }
+            let path = PathBuf::from(&entry.path);
+            if entry.dir {
+                let link = path.symlink_metadata().map(|m| m.file_type().is_symlink()).unwrap_or(true);
+                if !link && depth < MAX_SEARCH_DEPTH {
+                    walk(root, &path, depth + 1, extensions, found);
+                }
+                continue;
+            }
+            let Ok(meta) = std::fs::metadata(&path) else { continue };
+            let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+            let folder = path.parent().and_then(|p| p.strip_prefix(root).ok()).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+            found.push(Document { name: entry.name, path: entry.path, folder, size: meta.len(), modified });
+        }
+    }
+    let mut found = Vec::new();
+    walk(root, root, 0, extensions, &mut found);
+    found
 }
 
 #[derive(Serialize)]
@@ -364,6 +410,37 @@ fn list_folder(path: String, extensions: Vec<String>, docs: State<Documents>) ->
     list_entries(&dir, &extensions).map_err(|e| e.to_string())
 }
 
+/// 폴더 검색: 고른 폴더 아래(하위 폴더 포함) 문서 목록. 글자는 셸이 문서마다 렌더러로 뽑는다.
+#[tauri::command]
+async fn list_documents(app: AppHandle, extensions: Vec<String>) -> Result<Vec<Document>, String> {
+    off_main(move || {
+        let root = app.state::<Documents>().folder.lock().unwrap().clone().ok_or("no folder")?;
+        let root = dunce::canonicalize(&root).map_err(|e| e.to_string())?;
+        Ok(walk_documents(&root, &extensions))
+    })
+    .await
+}
+
+/// 폴더 검색이 글자를 뽑으려고 문서를 잠깐 연다(고른 폴더 아래만). 다 읽으면 close_for_search로 닫는다.
+#[tauri::command]
+async fn open_for_search(app: AppHandle, path: String) -> Result<Opened, String> {
+    off_main(move || {
+        let docs = app.state::<Documents>();
+        let root = docs.folder.lock().unwrap().clone().ok_or("no folder")?;
+        let path = is_within(&root, Path::new(&path)).filter(|p| p.is_file()).ok_or("outside folder")?;
+        let id = docs.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        docs.searching.lock().unwrap().insert(id, path.clone());
+        let detected = detect::detect(&path);
+        Ok(Opened { id, src: format!("{DOC_ORIGIN}/{id}"), name: file_name(&path), content_fmt: detected.content, text_fmt: detected.text })
+    })
+    .await
+}
+
+#[tauri::command]
+fn close_for_search(id: u64, docs: State<Documents>) {
+    docs.searching.lock().unwrap().remove(&id);
+}
+
 /// 이름 바꾸기·지우기·탐색기에서 보기의 대상. 부모 폴더가 고른 폴더 아래여야 한다(폴더 자신과 밖은 거부).
 /// 부모 폴더만 실제 경로로 풀고 이름은 그대로 붙인다: 바로가기(심볼릭 링크·정션)를 고르면 링크가 가리키는 파일이 아니라
 /// 링크 자체를 바꾸거나 지운다.
@@ -511,7 +588,9 @@ fn read_range(path: &Path, start: u64, end: u64) -> std::io::Result<Vec<u8>> {
 
 fn serve(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let id = request.uri().path().trim_start_matches('/').parse::<u64>().ok();
-    match id.and_then(|id| app.state::<Documents>().open.lock().unwrap().get(&id).cloned()) {
+    let docs = app.state::<Documents>();
+    let path = id.and_then(|id| docs.open.lock().unwrap().get(&id).cloned().or_else(|| docs.searching.lock().unwrap().get(&id).cloned()));
+    match path {
         Some(path) => serve_file(&path, request.uri().query().unwrap_or_default()),
         None => status(StatusCode::NOT_FOUND),
     }
@@ -572,6 +651,9 @@ fn main() {
             pick_folder,
             current_folder,
             list_folder,
+            list_documents,
+            open_for_search,
+            close_for_search,
             open_file,
             rename_entry,
             trash_entry,
@@ -669,6 +751,27 @@ mod tests {
         assert!(is_within(&root, &root.join("sub")).is_some());
         assert!(is_within(&root, &root.join("sub/../a.docx")).is_some());
         assert!(is_within(&root.join("sub"), &root.join("sub/../a.docx")).is_none());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn folder_search_walks_subfolders_in_explorer_order() {
+        let root = std::env::temp_dir().join(format!("doc-viewer-walk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("b/deep")).unwrap();
+        std::fs::create_dir_all(root.join("a")).unwrap();
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        for name in ["z.pdf", "b/deep/x.hwp", "b/y.docx", "a/w.pdf", "a/skip.exe", ".git/h.pdf", "~$tmp.docx"] {
+            std::fs::write(root.join(name), b"abc").unwrap();
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&root, root.join("a/loop")).unwrap();
+        let exts: Vec<String> = ["pdf", "hwp", "docx"].map(String::from).to_vec();
+        let found = walk_documents(&dunce::canonicalize(&root).unwrap(), &exts);
+        let names: Vec<(String, String)> = found.iter().map(|d| (d.folder.clone(), d.name.clone())).collect();
+        let expected = [("a", "w.pdf"), ("b/deep", "x.hwp"), ("b", "y.docx"), ("", "z.pdf")];
+        assert_eq!(names, expected.map(|(f, n)| (f.to_string(), n.to_string())));
+        assert!(found.iter().all(|d| d.size == 3 && d.modified > 0));
         std::fs::remove_dir_all(root).unwrap();
     }
 

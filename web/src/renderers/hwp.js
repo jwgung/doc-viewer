@@ -123,6 +123,7 @@ export async function render(bytes, container, ctx) {
   ctx.setViewer(viewer);
   // 검색: 쪽 SVG의 글자(화면에 그린 글자와 같은 방식). 큰 문서는 쪽마다 조판 결과를 그려야 해서 시간이 걸린다.
   ctx.setTextSource(async (index) => (await request({ type: 'text', index }, 'text')).text);
+  ctx.setPlainTextSource(async (index) => (await request({ type: 'text', index, plain: true }, 'text')).text);
   await viewer.render();
   ctx.markFirstPage();
   // 첫 쪽을 그린 뒤에 묻는다(워커는 요청을 차례로 처리하므로 첫 쪽 앞에 끼어들지 않게).

@@ -46,11 +46,17 @@ export function createSearch({ container, viewer, textOf, provider }) {
 
   const supported = typeof CSS !== 'undefined' && 'highlights' in CSS;
 
-  function open() {
+  /** text를 주면 그 글로 바로 찾는다(폴더 검색 결과). 쪽 있는 문서는 지금 쪽부터 가장 가까운 결과로 간다. */
+  function open(text) {
     if (!bar.isConnected) document.body.appendChild(bar);
     bar.hidden = false;
     document.body.classList.add('searching');
     input.focus();
+    if (text !== undefined) {
+      clearTimeout(timer);
+      input.value = text;
+      run();
+    }
     input.select();
     dispatchEvent(new Event('viewerinputopen'));
   }
