@@ -118,6 +118,8 @@ fn looks_like_text(head: &[u8]) -> bool {
 
 /// 글자 파일의 첫 글자(공백·BOM 뒤)로 JSON·XML을 가려내고, 아니면 텍스트.
 /// JSON은 '{', 또는 '[' 뒤에 JSON 값이나 ']'. '[INFO]' 로그·'[section]' 설정은 빠진다.
+/// 숫자로 시작하면 숫자 하나가 온전히 끝나고 ','·']'가 와야 JSON이다('[2024-01-01 12:00] 시작' 로그,
+/// '[1] 머리말' 각주는 빠진다). ']'로 배열이 닫히면 그 줄의 나머지가 비었거나 ','·']'여야 한다.
 fn sniff_text(head: &[u8]) -> &'static str {
     let text = String::from_utf8_lossy(&head[..head.len().min(256)]);
     let text = text.trim_start_matches(['\u{FEFF}', ' ', '\t', '\r', '\n']);
@@ -126,8 +128,14 @@ fn sniff_text(head: &[u8]) -> &'static str {
         Some('{') => "json",
         Some('[') => {
             let rest = chars.as_str().trim_start();
-            let starts_value = rest.starts_with(['[', '{', '"', ']', '-']) || rest.starts_with(|c: char| c.is_ascii_digit());
-            if starts_value || ["true", "false", "null"].iter().any(|w| rest.starts_with(w)) {
+            let json = if rest.starts_with(['-']) || rest.starts_with(|c: char| c.is_ascii_digit()) {
+                json_number_len(rest).is_some_and(|n| array_goes_on(&rest[n..]))
+            } else if let Some(after) = rest.strip_prefix(']') {
+                closes_cleanly(after)
+            } else {
+                rest.starts_with(['[', '{', '"']) || ["true", "false", "null"].iter().any(|w| rest.starts_with(w))
+            };
+            if json {
                 "json"
             } else {
                 "txt"
@@ -136,6 +144,50 @@ fn sniff_text(head: &[u8]) -> &'static str {
         Some('<') if chars.next().is_some_and(|c| c == '?' || c == '!' || c.is_ascii_alphabetic()) => "xml",
         _ => "txt",
     }
+}
+
+/// JSON 숫자(-?정수(.소수)?(e지수)?)의 길이. 숫자가 아니면 None.
+fn json_number_len(s: &str) -> Option<usize> {
+    let b = s.as_bytes();
+    let mut i = usize::from(b.first() == Some(&b'-'));
+    let digits = |i: &mut usize| {
+        let start = *i;
+        while b.get(*i).is_some_and(u8::is_ascii_digit) {
+            *i += 1;
+        }
+        *i > start
+    };
+    if !digits(&mut i) {
+        return None;
+    }
+    if b.get(i) == Some(&b'.') {
+        i += 1;
+        if !digits(&mut i) {
+            return None;
+        }
+    }
+    if matches!(b.get(i), Some(b'e' | b'E')) {
+        i += 1;
+        if matches!(b.get(i), Some(b'+' | b'-')) {
+            i += 1;
+        }
+        if !digits(&mut i) {
+            return None;
+        }
+    }
+    Some(i)
+}
+
+/// 배열 첫 값 뒤: ','로 이어지거나 ']'로 깔끔하게 닫히면 JSON으로 본다.
+fn array_goes_on(after_value: &str) -> bool {
+    let after = after_value.trim_start();
+    after.starts_with(',') || after.strip_prefix(']').is_some_and(closes_cleanly)
+}
+
+/// ']' 뒤 그 줄의 나머지가 비었거나 ','·']'로 이어지는가(맨 위 배열이 끝나면 글자가 더 오지 않는다).
+fn closes_cleanly(after: &str) -> bool {
+    let line = after.split('\n').next().unwrap_or("").trim();
+    line.is_empty() || line.starts_with([',', ']'])
 }
 
 #[cfg(test)]
@@ -199,5 +251,26 @@ mod tests {
         let binary = write("bin", &[0, 1, 2, 3]);
         assert_eq!(detect(&binary), Detected::default());
         std::fs::remove_file(binary).unwrap();
+    }
+
+    #[test]
+    fn logs_and_notes_starting_with_brackets_stay_text() {
+        let json = ["[]", "[ ]\n", "[1]", "[-1.5e3, 2]", "[0,\n1]", "[[1], [2]]", "[\"a\"]", "[true]", "[null, 1]", "[1]\n", "[1],"];
+        let text = [
+            "[2024-01-01 12:00:00] INFO started",
+            "[1] Introduction",
+            "[-] item",
+            "[12:30] lunch",
+            "[1.] first",
+            "[] todo",
+            "[INFO] started",
+            "[section]\nkey=value",
+        ];
+        for s in json {
+            assert_eq!(sniff_text(s.as_bytes()), "json", "{s:?}");
+        }
+        for s in text {
+            assert_eq!(sniff_text(s.as_bytes()), "txt", "{s:?}");
+        }
     }
 }
