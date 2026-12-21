@@ -114,6 +114,8 @@ pnpm tauri dev      # run in development
 pnpm tauri build    # build installers for your OS
 ```
 
+Renderer tests (Node and Playwright Chromium; run `pnpm --dir web exec playwright install chromium` once): `pnpm --dir web test`, or name files: `pnpm --dir web test sheet-zoom`. CI runs them on every pull request.
+
 Project layout:
 
 - `web/`: the document renderer (pdf.js, rhwp, a patched copy of web-ppt, and more), shared with the Android app. This repository is the source; changes merged into `dev` are synced to the Android repository by a pull request (`.github/workflows/sync-web.yml`).

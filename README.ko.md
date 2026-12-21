@@ -114,6 +114,8 @@ pnpm tauri dev      # 개발 실행
 pnpm tauri build    # 지금 운영체제용 설치 파일
 ```
 
+렌더러 시험(Node와 Playwright Chromium. 처음 한 번 `pnpm --dir web exec playwright install chromium`): `pnpm --dir web test`, 파일만 골라 `pnpm --dir web test sheet-zoom`. CI가 PR마다 돌립니다.
+
 구조:
 
 - `web/`: 문서 렌더러(pdf.js, rhwp, web-ppt 수정 사본 등). Android 앱과 같은 코드입니다. 이 레포가 원본이고, `dev`에 들어온 변경은 Android 레포로 PR이 자동으로 열립니다(`.github/workflows/sync-web.yml`).

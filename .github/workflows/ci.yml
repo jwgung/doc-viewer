@@ -47,3 +47,26 @@ jobs:
       - name: Rust 단위 테스트
         working-directory: desktop/src-tauri
         run: cargo test
+
+  # web/tests/*.mjs: 노드만 쓰는 시험과 Playwright(Chromium)로 화면을 띄우는 시험.
+  web-tests:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: 웹 렌더러 의존성
+        run: pnpm --dir web install --frozen-lockfile
+      - name: Playwright Chromium
+        run: pnpm --dir web exec playwright install --with-deps chromium
+      - name: 웹 렌더러 시험
+        run: pnpm --dir web test
