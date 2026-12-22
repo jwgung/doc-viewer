@@ -1,4 +1,4 @@
-import { parse, renderSlideToSvg, slideText, WrongPasswordError } from '@web-ppt/core';
+import { groupSteps, hiddenBefore, parse, renderSlideToSvg, slideText, WrongPasswordError } from '@web-ppt/core';
 import { attachMediaPlayers } from '../media-player.js';
 import { PagedViewer } from '../paged-viewer.js';
 import { t } from '../strings.js';
@@ -72,6 +72,27 @@ export async function render(bytes, container, ctx) {
   ctx.setViewer(viewer);
   // 발표자 노트: 노트가 있는 발표 자료만 앱에 알린다(앱이 '발표자 노트' 메뉴를 보인다).
   if (hasNotes(pres, bytes)) ctx.setNotes((index) => pres.slides[index]?.notes);
+  // 슬라이드 쇼: 애니메이션이 있으면 클릭 묶음마다 한 단계씩, 아직 나오지 않은 요소를 숨겨 그린다.
+  // 첫 묶음이 클릭 없이 시작하면(이전 효과와 함께·다음에) 슬라이드가 뜰 때 이미 나온 것으로 둔다.
+  const showSteps = (index) => {
+    const groups = groupSteps(pres.slides[index].animations);
+    return { groups, shown: groups.length && groups[0][0].trigger !== 'click' ? 1 : 0 };
+  };
+  ctx.setSlideshow({
+    count,
+    size,
+    hidden: (index) => !!pres.slides[index].hidden,
+    steps: (index) => {
+      const { groups, shown } = showSteps(index);
+      return groups.length - shown;
+    },
+    render: (index, step, el) => {
+      const { groups, shown } = showSteps(index);
+      const hiddenElements = groups.length ? [...hiddenBefore(groups, step + shown)] : undefined;
+      el.innerHTML = renderSlideToSvg(pres, pres.slides[index], { textMode: 'html', hiddenElements });
+      attachMediaPlayers(el, (info) => pres.mediaUrl?.(info) ?? null);
+    },
+  });
   // 검색: 화면에 그리지 않는 발표자 노트는 빼고 슬라이드 글자만 센다.
   ctx.setTextSource(async (index) => slideText({ ...pres.slides[index], notes: undefined }));
   // 목차: 슬라이드마다 제목(맨 위 글상자의 첫 줄). 목차를 열 때 만든다(pptx는 슬라이드를 처음 볼 때 해석하므로).

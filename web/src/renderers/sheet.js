@@ -28,6 +28,7 @@ export async function render(bytes, container, ctx) {
     onScroll: () => scrubber.follow(),
   });
   scrubber.grid = grid;
+  ctx.setScrollArea(body);
   // 표만 확대한다. 탭과 안내 문구는 앱 UI이므로 원래 크기를 유지한다.
   let sheetZoom = 1;
   ctx.setZoomer((value, focusX, focusY) => {

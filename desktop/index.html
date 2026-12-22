@@ -14,6 +14,7 @@
     <header class="toolbar" role="toolbar">
       <button type="button" id="toggle-explorer" class="icon-button" data-icon="sidebar" data-label-attr="toggleExplorer" aria-pressed="true"></button>
       <span class="spacer"></span>
+      <button type="button" id="sync-scroll" class="icon-button split-only" data-icon="link" data-label-attr="syncScroll" aria-pressed="false"></button>
       <span class="paged-only">
         <button type="button" id="view-menu" class="text-button dropdown" aria-haspopup="menu" data-label-attr="viewMode"></button>
       </span>
@@ -24,6 +25,7 @@
       </span>
       <span class="actions doc-only">
         <button type="button" id="outline" class="icon-button" data-icon="outline" data-label-attr="outline" hidden></button>
+        <button type="button" id="slideshow" class="icon-button" data-icon="present" data-label-attr="slideshow" hidden></button>
         <button type="button" id="notes" class="icon-button" data-icon="notes" data-label-attr="notes" aria-pressed="false" hidden></button>
         <button type="button" id="search" class="icon-button" data-icon="search" data-label-attr="search"></button>
         <button type="button" id="print" class="icon-button" data-icon="print" data-label-attr="print"></button>
@@ -43,12 +45,19 @@
         <div class="explorer-head" id="explorer-head">
           <span id="folder-name" class="folder-name"></span>
           <button type="button" id="refresh-folder" class="icon-button small" data-icon="refresh" data-label-attr="refresh"></button>
+          <button type="button" id="open-files" class="icon-button small" data-icon="file" data-label-attr="openFile"></button>
           <button type="button" id="pick-folder" class="icon-button small" data-icon="openFolder" data-label-attr="changeFolder"></button>
         </div>
+        <!-- 즐겨찾기(별)와 최근에 연 문서. 폴더를 열지 않아도 보인다(shell.js refreshRecent). -->
+        <section id="recent" class="recent" hidden>
+          <button type="button" id="recent-toggle" class="recent-head" aria-expanded="true"><span data-label="recentTitle"></span></button>
+          <ul id="recent-list" class="recent-list" role="list"></ul>
+        </section>
         <ul id="tree" class="tree" role="tree"></ul>
         <div id="no-folder" class="explorer-empty">
           <p data-label="folderHint"></p>
           <button type="button" id="pick-folder-empty" class="text-button primary" data-icon="openFolder"><span data-label="openFolder"></span></button>
+          <button type="button" id="open-files-empty" class="text-button" data-icon="file"><span data-label="openFileShort"></span></button>
         </div>
       </aside>
       <div id="explorer-resizer" class="resizer" role="separator" aria-orientation="vertical"></div>

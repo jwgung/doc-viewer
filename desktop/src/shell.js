@@ -1,11 +1,19 @@
 // 윈도우 셸: 상단바, 왼쪽 폴더 탐색기, 문서 탭. 탭마다 iframe으로 viewer.html(웹 렌더러)을 띄우고 window.viewer API로만 부른다.
 // 문서 파일은 Rust가 탭 번호를 붙여 doc 스킴으로 내준다(src-tauri/src/main.rs).
+import { createFolderSearch } from './folder-search.js';
 import { EXTENSIONS, defaultSettings, formatOf, isPaged, settingsGroup } from './formats.js';
 import { fileIcon, folderIcon, lineIcon } from './icons.js';
 
 const STRINGS = {
   ko: {
     openFolder: '폴더 열기',
+    openFile: '파일 열기 (Ctrl+Shift+O)',
+    openFileShort: '파일 열기',
+    recentTitle: '즐겨찾기·최근 문서',
+    favoriteAdd: '즐겨찾기에 추가',
+    favoriteRemove: '즐겨찾기에서 빼기',
+    recentForget: '목록에서 지우기',
+    recentMissing: '파일을 찾을 수 없습니다(옮겼거나 지웠습니다).',
     changeFolder: '다른 폴더 열기',
     toggleExplorer: '폴더 탐색기 보이기·숨기기',
     folderHint: '폴더를 열면 그 안의 문서를 여기서 골라 볼 수 있습니다.',
@@ -20,6 +28,8 @@ const STRINGS = {
     search: '찾기 (Ctrl+F)',
     outline: '목차',
     notes: '발표자 노트',
+    slideshow: '슬라이드 쇼 (F5, 지금 슬라이드부터 Shift+F5)',
+    syncScroll: '나눈 화면 함께 스크롤',
     print: '인쇄 (Ctrl+P)',
     zoom: '확대·축소',
     zoomIn: '확대 (Ctrl++)',
@@ -68,6 +78,13 @@ const STRINGS = {
   },
   en: {
     openFolder: 'Open folder',
+    openFile: 'Open file (Ctrl+Shift+O)',
+    openFileShort: 'Open file',
+    recentTitle: 'Favorites and recent',
+    favoriteAdd: 'Add to favorites',
+    favoriteRemove: 'Remove from favorites',
+    recentForget: 'Remove from list',
+    recentMissing: "Can't find the file (it was moved or deleted).",
     changeFolder: 'Open another folder',
     toggleExplorer: 'Show or hide the folder explorer',
     folderHint: 'Open a folder to pick its documents here.',
@@ -82,6 +99,8 @@ const STRINGS = {
     search: 'Find (Ctrl+F)',
     outline: 'Contents',
     notes: 'Speaker notes',
+    slideshow: 'Slide show (F5, from this slide Shift+F5)',
+    syncScroll: 'Scroll split panes together',
     print: 'Print (Ctrl+P)',
     zoom: 'Zoom',
     zoomIn: 'Zoom in (Ctrl++)',
@@ -146,6 +165,7 @@ const appWindow = getCurrentWebviewWindow();
 const $ = (id) => document.getElementById(id);
 const viewButton = $('view-menu');
 const notesButton = $('notes');
+const slideshowButton = $('slideshow');
 const outlineButton = $('outline');
 const zoomLabel = $('zoom-reset');
 
@@ -208,6 +228,8 @@ const tabOfWindow = (win) => tabs.find((tab) => tab.frame.contentWindow === win)
 const MAX_PANES = 4;
 /** 경계선을 끌어 줄일 수 있는 칸의 가장 작은 폭·높이(px). 같은 방향으로 여러 번 나눈 좁은 칸끼리도 경계선이 움직이도록 몫이 아니라 픽셀로 둔다 */
 const MIN_PANE_PX = 80;
+/** 목차 칸을 저절로 여는 칸의 가장 작은 폭(px) */
+const OUTLINE_MIN_PANE_PX = 700;
 
 const docs = $('docs');
 /** @type {Array<{ el: HTMLElement, bar: HTMLElement, frames: HTMLElement, loading: HTMLElement, active: object | null }>} */
@@ -477,6 +499,7 @@ const pendingIndex = (pending) => tabsOf(pending.pane).filter((tab) => tab.butto
 /**
  * 여는 중인 탭을 pane에 만들고 앱이 파일을 열게(open) 한 뒤, 그 자리에 진짜 탭을 둔다. 여는 중 그 탭을 닫았으면 연 문서를
  * 바로 닫고, 이미 열린 문서면 그 탭으로 간다. 기다리는 동안 다른 탭을 보고 있었으면 새 탭은 뒤에서 열린다.
+ * 문서를 열어 보였으면 그 탭을 돌려준다.
  */
 async function openWithPendingTab(pane, entry, open, index = Infinity) {
   // 같은 파일을 여는 중이면(두 번 누름) 그 탭을 보인다.
@@ -518,6 +541,7 @@ async function openWithPendingTab(pane, entry, open, index = Infinity) {
     focused = null;
     focusPane(keep);
   }
+  return tab;
 }
 
 /**
@@ -526,6 +550,7 @@ async function openWithPendingTab(pane, entry, open, index = Infinity) {
  */
 function applyLayout(save = true) {
   docs.classList.toggle('split', panes.length > 1);
+  document.body.classList.toggle('split', panes.length > 1);
   // 끌던 경계선이 지워지면(끄는 중 Ctrl+W로 칸이 사라짐) pointerup이 오지 않으므로 끄는 상태를 여기서 푼다.
   document.body.classList.remove('resizing', 'rows');
   for (const resizer of splitResizers.splice(0)) resizer.remove();
@@ -665,6 +690,7 @@ function openTab(opened, view = null, select = true, pane = focused) {
     lastUsed: 0,
     hasOutline: false,
     hasNotes: false,
+    hasSlideshow: false,
     notesShown: false,
     printing: false,
     print: null,
@@ -697,9 +723,10 @@ function openTab(opened, view = null, select = true, pane = focused) {
   tab.button.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && activate(tab));
   // 가운데 단추로 누르면 닫는다(브라우저 탭과 같이).
   tab.button.addEventListener('auxclick', (e) => e.button === 1 && closeTab(tab));
-  tab.button.addEventListener('contextmenu', (e) => {
+  tab.button.addEventListener('contextmenu', async (e) => {
     e.preventDefault();
-    showMenu(e.clientX, e.clientY, tabActions(tab));
+    const favorite = await invoke('is_favorite', { id: tab.id }).catch(() => null);
+    showMenu(e.clientX, e.clientY, tabActions(tab, favorite));
   });
   tab.button.addEventListener('pointerdown', (e) => startTabDrag(tab, e));
   pane.bar.appendChild(tab.button);
@@ -723,6 +750,11 @@ function createFrame(tab) {
     win?.addEventListener('click', blockExternalLink, true);
     // 문서 안을 누르면 그 칸이 초점 칸이 된다(iframe 안 포인터는 셸 칸까지 올라오지 않는다).
     win?.addEventListener('pointerdown', () => focusPane(tab.pane), true);
+    // 나눈 화면 함께 스크롤: 이 탭이 움직이면 다른 칸의 보이는 탭을 같은 자리로 옮긴다.
+    // 표는 문서 안쪽 상자에서 스크롤하므로 capture로 듣는다.
+    win?.addEventListener('scroll', () => followScroll(tab), { passive: true, capture: true });
+    for (const type of ['wheel', 'pointerdown', 'keydown', 'touchstart']) win?.addEventListener(type, () => (syncLeader = tab), { passive: true, capture: true });
+    win?.addEventListener('viewerpagechange', () => followScroll(tab));
   });
   tab.pane.frames.appendChild(frame);
   return frame;
@@ -745,7 +777,7 @@ function dropRenderer(tab) {
   viewerOf(tab)?.closeOverlay(); // 모아 두던 읽던 위치를 바로 알리게 한다(검색 막대도 닫힌다).
   // 되살린 확대를 아직 적용하기 전(그리는 중)이면 그 값을 그대로 둔다.
   if (tab.frame.src && tab.savedZoom === 1) tab.savedZoom = tab.zoom;
-  Object.assign(tab, { zoom: 1, loading: false, hasOutline: false, hasNotes: false, notesShown: false });
+  Object.assign(tab, { zoom: 1, loading: false, done: false, hasOutline: false, hasNotes: false, hasSlideshow: false, notesShown: false, outlineShown: false, openOutlineWhenReady: false });
   const old = tab.frame;
   tab.frame = createFrame(tab);
   old.remove();
@@ -923,9 +955,19 @@ function splitTab(tab, side = 'right', pane = tab.pane) {
   moveTab(tab, splitPane(pane, side));
 }
 
-function tabActions(tab) {
+function tabActions(tab, favorite = null) {
   const split = canSplit(tab, tab.pane);
   return [
+    ...(favorite !== null
+      ? [
+          {
+            label: favorite ? t.favoriteRemove : t.favoriteAdd,
+            icon: 'star',
+            run: () => invoke('set_favorite', { id: tab.id, favorite: !favorite }).then(refreshRecent, () => toast(t.actionFailed)),
+          },
+          'separator',
+        ]
+      : []),
     ...(split
       ? [
           { label: t.splitRight, hint: 'Ctrl+\\', run: () => splitTab(tab, 'right') },
@@ -1138,6 +1180,7 @@ async function endFileDrag(e) {
   // 가장자리에 놓았으면 칸을 먼저 나눠 그 칸에 여는 중인 탭을 만든다.
   const pane = target.side && panes.length < MAX_PANES ? splitPane(target.pane, target.side) : target.pane;
   await openWithPendingTab(pane, current.entry, () => invoke('open_file', { path: current.entry.path }), target.side ? Infinity : (target.index ?? Infinity));
+  refreshRecentUnhovered();
 }
 
 // Windows 탐색기에서 끌어오는 파일: Rust가 끄는 자리(drop-over)와 놓은 자리(documents의 값)를 알려 준다.
@@ -1228,7 +1271,9 @@ function showToolbar() {
     lineIcon('chevronDown'),
   );
   outlineButton.hidden = !tab.hasOutline;
+  outlineButton.setAttribute('aria-pressed', String(!!tab.outlineShown));
   notesButton.hidden = !tab.hasNotes;
+  slideshowButton.hidden = !tab.hasSlideshow;
   notesButton.setAttribute('aria-pressed', String(tab.notesShown));
   zoomLabel.textContent = `${Math.round(tab.zoom * 100)}%`;
 }
@@ -1240,6 +1285,7 @@ async function takeDocuments(event) {
   const list = await invoke('take_documents');
   if (at) placeOpened(list, dropTarget(at.x, at.y, null));
   else for (const opened of list) openTab(opened);
+  if (list.length) refreshRecent();
 }
 
 // ---- 렌더러 알림(web/src/main.js의 report). 같은 출처 iframe이 parent.viewerHost.report(json, 그 창)을 부른다.
@@ -1252,10 +1298,26 @@ window.viewerHost = {
     switch (event) {
       case 'outline':
         tab.hasOutline = true;
+        // 목차 칸을 열어 두고 쓰던 사람에게는 목차가 있는 문서마다 칸을 연다(다 그린 뒤). 나눠서 좁아진 칸에서는 문서 자리가 모자라 열지 않는다.
+        if (loadPref('outlineDocked') && !tab.outlineShown && tab.pane.el.clientWidth >= OUTLINE_MIN_PANE_PX) {
+          if (tab.loading) tab.openOutlineWhenReady = true;
+          else viewerOf(tab)?.openOutline();
+        }
+        break;
+      case 'outlinePanel':
+        tab.outlineShown = data.open;
+        // 사용자가 직접 열고 닫은 것만 기억한다(문서를 닫거나 잠재울 때는 알림이 오지 않는다).
+        savePref('outlineDocked', data.open);
         break;
       case 'notes':
         tab.hasNotes = true;
         break;
+      case 'slideshow':
+        tab.hasSlideshow = true;
+        break;
+      case 'slideshowEnd':
+        endPresenting(tab, data.page);
+        return;
       case 'shrink':
         tab.zoom = data.value;
         saveSession();
@@ -1274,9 +1336,13 @@ window.viewerHost = {
         tab.loading = false;
         showPaneLoading(tab.pane);
         if (tab === active) showToolbar();
+        if (tab.openOutlineWhenReady && !tab.outlineShown) viewerOf(tab)?.openOutline();
+        tab.openOutlineWhenReady = false;
         // 지난번 확대 비율로 되돌린다(렌더러는 처음 크기로 연다).
         if (tab.savedZoom !== 1) viewerOf(tab)?.setZoom(tab.savedZoom);
         tab.savedZoom = 1;
+        tab.done = true;
+        findInTab(tab);
         return;
       case 'printProgress':
         if (tab.printing !== 'preparing') return;
@@ -1463,6 +1529,36 @@ addEventListener('wheel', onWheel, { passive: false });
 $('search').addEventListener('click', () => viewer()?.openSearch());
 outlineButton.addEventListener('click', () => viewer()?.openOutline());
 $('print').addEventListener('click', requestPrint);
+slideshowButton.addEventListener('click', () => startPresenting(false));
+
+// ---- 슬라이드 쇼: 셸은 창을 전체 화면으로 하고 다른 칸·상단바·탐색기를 감춘 채 그 탭의 문서 자리를 창 가득 펼친다.
+// 넘기기·끝내기는 렌더러(web/src/slideshow.js)가 맡고, 끝나면 'slideshowEnd'를 알린다.
+
+/** 슬라이드 쇼 중인 탭 */
+let presenting = null;
+
+async function startPresenting(fromCurrent) {
+  const tab = active;
+  if (presenting || !tab?.hasSlideshow || tab.loading) return;
+  presenting = tab;
+  hideMenu();
+  tab.pane.el.classList.add('presenting-pane');
+  document.body.classList.add('presenting');
+  await appWindow.setFullscreen(true).catch(() => {});
+  tab.frame.focus();
+  await viewerOf(tab)?.startSlideshow(fromCurrent);
+}
+
+function endPresenting(tab, page) {
+  if (presenting !== tab) return;
+  presenting = null;
+  tab.pane.el.classList.remove('presenting-pane');
+  document.body.classList.remove('presenting');
+  appWindow.setFullscreen(false).catch(() => {});
+  if (page !== undefined) tab.page = page;
+  saveSession();
+}
+
 notesButton.addEventListener('click', () => {
   active.notesShown = !active.notesShown;
   viewer()?.setNotes(active.notesShown);
@@ -1503,12 +1599,25 @@ viewButton.addEventListener('click', () => {
 function onKey(e) {
   const ctrl = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
-  if (ctrl && key === 'o') pickFolder();
+  // 슬라이드 쇼 중에는 넘기기·끝내기를 렌더러(slideshow.js)가 받는다. 셸 단축키(탭 닫기 등)는 쓰지 않는다.
+  // 셸에 초점이 남아 있으면(문서 밖을 눌렀을 때) 끝내기만 여기서 받고 초점을 문서로 돌려준다.
+  if (presenting) {
+    if (e.view === window) {
+      if (e.key === 'Escape') viewerOf(presenting)?.stopSlideshow();
+      presenting?.frame.focus();
+    }
+    if (ctrl && ['w', 'o', 'p', 'f', 'tab', '\\', '=', '+', '-', '0'].includes(key)) e.preventDefault();
+    return;
+  }
+  if (key === 'f5' && !ctrl && active?.hasSlideshow) startPresenting(e.shiftKey);
+  else if (ctrl && e.shiftKey && key === 'o') openFiles();
+  else if (ctrl && key === 'o') pickFolder();
   else if (ctrl && key === 'tab') cycleTab(e.shiftKey ? -1 : 1);
   else if (ctrl && e.shiftKey && key === 't') reopenClosedTab();
   else if (ctrl && key === 'w' && focused?.shownPending) closePendingTab(focused.shownPending);
   else if (ctrl && key === 'w' && active) closeTab(active);
   else if (ctrl && key === '\\' && active) splitTab(active);
+  else if (ctrl && e.shiftKey && key === 'f') openFolderSearch();
   else if (ctrl && key === 'f' && active) viewer()?.openSearch();
   else if (ctrl && key === 'p' && active) requestPrint();
   else if (e.key === 'Escape' && active?.printing === 'preparing') cancelPrint(active);
@@ -1570,6 +1679,9 @@ moreButton.addEventListener('click', async () => {
   const rect = moreButton.getBoundingClientRect();
   // 오른쪽 끝 단추라 메뉴 오른쪽을 단추 오른쪽에 맞춘다(showMenu가 화면 안으로 당긴다).
   showMenu(rect.right, rect.bottom + 4, [
+    { label: t.openFileShort, icon: 'file', hint: 'Ctrl+Shift+O', run: openFiles },
+    { label: t.openFolder, icon: 'openFolder', hint: 'Ctrl+O', run: pickFolder },
+    'separator',
     ...(version ? [{ heading: t.appVersion(version) }] : []),
     { label: t.checkUpdate, icon: 'refresh', run: () => checkUpdate(true) },
   ]);
@@ -1692,7 +1804,36 @@ function entryItem(entry) {
 }
 
 async function openEntry(entry) {
-  await openWithPendingTab(focused, entry, () => invoke('open_file', { path: entry.path }));
+  const tab = await openWithPendingTab(focused, entry, () => invoke('open_file', { path: entry.path }));
+  refreshRecentUnhovered();
+  return tab;
+}
+
+// ---- 폴더에서 찾기(folder-search.js): 결과를 누르면 그 문서를 열고, 다 그려지면 같은 글을 문서 안에서 찾는다.
+
+const folderSearch = createFolderSearch({
+  head: $('explorer-head'),
+  tree,
+  invoke,
+  openFound: async (file, find) => {
+    const tab = await openEntry(file);
+    if (!tab) return;
+    tab.find = find;
+    if (tab.done) findInTab(tab);
+  },
+});
+
+/** 폴더에서 찾기로 연 탭이면 그 글을 문서 안에서 찾는다. */
+function findInTab(tab) {
+  if (!tab.find) return;
+  viewerOf(tab)?.openSearch(tab.find);
+  tab.find = null;
+}
+
+async function openFolderSearch() {
+  if (!tree.dataset.path) return pickFolder();
+  showExplorer(true);
+  folderSearch.open();
 }
 
 // ---- 파일 관리: 우클릭 메뉴(F2 이름 바꾸기, Del 휴지통). Rust가 고른 폴더 밖은 막는다.
@@ -1753,6 +1894,7 @@ function startRename(item) {
         }
       }
       await refreshList(item.parentElement);
+      refreshRecent();
     } catch (error) {
       toast(error === 'exists' ? t.renameExists : error === 'invalid' ? t.renameInvalid : t.actionFailed);
     }
@@ -1775,6 +1917,7 @@ async function trashEntry(item) {
     if (!changed) return;
     for (const tab of tabs.filter((candidate) => changed.ids.includes(candidate.id))) closeTab(tab);
     await refreshList(item.parentElement);
+    refreshRecent();
   } catch {
     toast(t.actionFailed);
   }
@@ -1860,9 +2003,147 @@ async function showFolder(folder) {
   $('folder-name').title = folder?.path ?? '';
   $('explorer-head').hidden = !folder;
   $('no-folder').hidden = !!folder;
+  folderSearch.reset();
   tree.replaceChildren();
   if (folder) await fill(tree, folder.path);
 }
+
+// ---- 나눈 화면 함께 스크롤: 켜 두면 한 칸에서 스크롤하거나 쪽을 넘길 때 다른 칸의 보이는 탭도 같은 자리로 간다.
+// 쪽 있는 문서끼리는 같은 쪽과 쪽 안 위치로, 표끼리는 같은 행·열 자리로, 그 밖에는 문서 전체에서 내려온 비율로 맞춘다
+// (web/src/main.js getSyncPosition). 쪽 있는 문서는 켤 때 서로 어긋나 있던 쪽 차이를 그대로 두고 함께 움직인다: 쪽이 늘어난
+// 새 판본은 같은 내용이 보이게 맞춰 놓고 켜면 된다.
+// 마지막으로 사람이 만진 탭(syncLeader)만 다른 탭을 이끈다. 따라 움직인 탭의 스크롤·쪽 바뀜은 늦게 와도 되받지 않는다.
+
+let syncScroll = loadPref('syncScroll') ?? false;
+let syncLeader = null;
+let syncFrame = 0;
+
+const syncPage = (tab) => {
+  const position = viewerOf(tab)?.getSyncPosition?.();
+  return position?.page === undefined ? null : position.page + position.within;
+};
+
+function setSyncScroll(on) {
+  syncScroll = on;
+  savePref('syncScroll', on);
+  $('sync-scroll').setAttribute('aria-pressed', String(on));
+  for (const tab of tabs) tab.syncShift = 0;
+  if (!on || !active) return;
+  syncLeader = active;
+  const base = syncPage(active);
+  for (const { active: tab } of panes) {
+    const page = tab && base !== null ? syncPage(tab) : null;
+    if (page !== null) tab.syncShift = Math.round(page - base);
+  }
+  followScroll(active);
+}
+
+function followScroll(source) {
+  if (!syncScroll || panes.length < 2 || syncFrame || source !== (syncLeader ?? active) || source.pane.active !== source) return;
+  syncFrame = requestAnimationFrame(() => {
+    syncFrame = 0;
+    const position = viewerOf(source)?.getSyncPosition?.();
+    if (!position) return;
+    for (const { active: target } of panes) {
+      if (!target || target === source || target.loading) continue;
+      const shift = (target.syncShift ?? 0) - (source.syncShift ?? 0);
+      viewerOf(target)?.setSyncPosition?.(position.page === undefined ? position : { ...position, page: position.page + shift });
+    }
+  });
+}
+
+$('sync-scroll').setAttribute('aria-pressed', String(syncScroll));
+$('sync-scroll').addEventListener('click', () => setSyncScroll(!syncScroll));
+
+// ---- 파일 열기·즐겨찾기·최근 문서. 목록은 Rust(src-tauri/src/recent.rs)가 들고 있고, 셸은 그 목록에 있는 문서만 다시 연다.
+
+/** 최근 문서(즐겨찾기 아닌 것) 중 보이는 수 */
+const RECENT_SHOWN = 10;
+const recentSection = $('recent');
+const recentList = $('recent-list');
+const recentToggle = $('recent-toggle');
+recentToggle.prepend(lineIcon('chevron'));
+
+function setRecentOpen(open) {
+  recentToggle.setAttribute('aria-expanded', String(open));
+  recentList.hidden = !open;
+  savePref('recentOpen', open);
+}
+setRecentOpen(loadPref('recentOpen') ?? true);
+recentToggle.addEventListener('click', () => setRecentOpen(recentList.hidden));
+
+async function refreshRecent() {
+  const items = await invoke('recent_documents').catch(() => []);
+  const shown = [...items.filter((item) => item.favorite), ...items.filter((item) => !item.favorite).slice(0, RECENT_SHOWN)];
+  recentSection.hidden = !shown.length;
+  recentList.replaceChildren(...shown.map(recentItem));
+}
+
+/** 문서를 연 뒤 목록을 새로 고친다. 마우스가 탐색기 위에 있으면 벗어난 뒤에 한다: 줄이 밀리거나 순서가 바뀌면 두 번 누를 때 다른 문서가 눌린다. */
+function refreshRecentUnhovered() {
+  const explorer = $('explorer');
+  if (!explorer.matches(':hover')) refreshRecent();
+  else explorer.onpointerleave = () => ((explorer.onpointerleave = null), refreshRecent());
+}
+
+function recentItem(item) {
+  const li = document.createElement('li');
+  li.className = 'recent-item';
+  li.classList.toggle('missing', !item.exists);
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'tree-row';
+  row.title = item.path;
+  const name = Object.assign(document.createElement('span'), { className: 'tree-name', textContent: item.name });
+  row.append(fileIcon(formatOf(item.name) ?? 'txt'), name);
+  row.addEventListener('click', () => openRecent(item));
+  const star = document.createElement('button');
+  star.type = 'button';
+  star.className = 'icon-button small recent-star';
+  star.setAttribute('aria-pressed', String(item.favorite));
+  star.title = item.favorite ? t.favoriteRemove : t.favoriteAdd;
+  star.setAttribute('aria-label', star.title);
+  star.append(lineIcon('star'));
+  star.addEventListener('click', () => setFavorite(item, !item.favorite));
+  row.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    showMenu(
+      e.clientX,
+      e.clientY,
+      [
+        item.exists && { label: t.open, run: () => openRecent(item) },
+        { label: item.favorite ? t.favoriteRemove : t.favoriteAdd, icon: 'star', run: () => setFavorite(item, !item.favorite) },
+        { label: t.copyPath, run: () => navigator.clipboard.writeText(item.path).then(() => toast(t.pathCopied), () => toast(t.actionFailed)) },
+        'separator',
+        { label: t.recentForget, run: () => invoke('forget_recent', { path: item.path }).then(refreshRecent) },
+      ].filter(Boolean),
+    );
+  });
+  li.append(row, star);
+  return li;
+}
+
+function setFavorite(item, favorite) {
+  invoke('set_favorite', { path: item.path, favorite }).then(refreshRecent, () => toast(t.actionFailed));
+}
+
+async function openRecent(item) {
+  if (!item.exists) {
+    toast(t.recentMissing);
+    return;
+  }
+  await openWithPendingTab(focused, item, () => invoke('open_recent', { path: item.path }));
+  refreshRecentUnhovered();
+}
+
+/** 파일 열기 대화상자(여러 개). 고른 문서를 초점 칸에 탭으로 연다. */
+async function openFiles() {
+  const list = await invoke('pick_files', { extensions: EXTENSIONS }).catch(() => []);
+  for (const opened of list) openTab(opened);
+  if (list.length) refreshRecent();
+}
+$('open-files').addEventListener('click', openFiles);
+$('open-files-empty').addEventListener('click', openFiles);
 
 async function pickFolder() {
   const folder = await invoke('pick_folder');
@@ -1874,7 +2155,10 @@ async function pickFolder() {
   }
 }
 $('pick-folder').addEventListener('click', pickFolder);
-$('refresh-folder').addEventListener('click', () => refreshList(tree));
+$('refresh-folder').addEventListener('click', () => {
+  refreshList(tree);
+  folderSearch.refresh();
+});
 $('pick-folder-empty').addEventListener('click', pickFolder);
 $('toggle-explorer').addEventListener('click', () => showExplorer(explorer.classList.contains('collapsed')));
 
@@ -1926,6 +2210,7 @@ appWindow.onCloseRequested(async () => {
   }
 });
 showFolder(await invoke('current_folder'));
+refreshRecent();
 await restoreSession();
 await takeDocuments();
 checkUpdate();

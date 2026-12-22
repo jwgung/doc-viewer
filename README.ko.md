@@ -22,9 +22,13 @@ PDF, 한글, 워드, 엑셀, 파워포인트 문서를 보는 데스크톱 뷰�
 
 - **문서 형식:** PDF, 한글(HWP/HWPX), DOC/DOCX, XLS/XLSX/CSV, PPT/PPTX, 마크다운, 텍스트, 그림. 확장자가 틀려도 내용으로 형식을 알아봅니다.
 - **폴더와 탭:** 사이드바에서 폴더를 열고 여러 문서를 탭으로 띄웁니다. 이름 바꾸기와 삭제도 사이드바에서 합니다.
-- **화면 나누기:** 탭이나 파일을 문서 가장자리로 끌어 놓으면 화면이 나뉩니다(최대 4칸).
+- **폴더에서 찾기:** 폴더 안 모든 문서의 본문(PDF, 한글, 워드, 엑셀, 파워포인트, 텍스트)을 한 번에 찾고, 결과를 누르면 그 자리를 엽니다.
+- **화면 나누기:** 탭이나 파일을 문서 가장자리로 끌어 놓으면 화면이 나뉩니다(최대 4칸). **나눈 화면 함께 스크롤**(고리 단추)을 켜면 두 판본을 같은 쪽끼리 맞춰 넘기며 비교할 수 있습니다.
+- **즐겨찾기·최근 문서:** 연 문서가 사이드바 위쪽에 남습니다(폴더를 열지 않아도). 자주 보는 문서에는 별을 붙입니다. **파일 열기**(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>)로 폴더 없이 파일만 열 수도 있습니다.
 - **이어 보기:** 다시 켜면 열려 있던 탭, 보던 쪽, 확대, 나눈 화면이 그대로 열립니다. 닫은 탭은 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>로 다시 엽니다. 탭을 복제해 한 문서의 두 곳을 나란히 볼 수 있습니다.
+- **슬라이드 쇼:** PPT·PPTX를 화면 가득 발표합니다(<kbd>F5</kbd>, 지금 슬라이드부터 <kbd>Shift</kbd>+<kbd>F5</kbd>). 클릭 애니메이션은 누를 때마다 하나씩 나타납니다.
 - **슬라이드 동영상:** PPTX에 들어 있는 동영상과 소리를 슬라이드에서 재생합니다.
+- **목차 칸:** 목차 단추를 누르면 문서 옆에 목차가 붙습니다(PDF 책갈피, 한글 개요, 워드 제목, 슬라이드 제목, 마크다운 제목). 읽는 동안 열려 있고 지금 보는 항목을 표시하며, 다음 문서에서도 다시 열립니다.
 - **밝은 화면과 어두운 화면:** 시스템 설정을 따릅니다.
 
 <div align="center">
@@ -77,13 +81,15 @@ PDF, 한글, 워드, 엑셀, 파워포인트 문서를 보는 데스크톱 뷰�
 
 | 동작 | 방법 |
 |---|---|
-| 폴더 열기 | <kbd>Ctrl</kbd>+<kbd>O</kbd> |
+| 폴더 열기 / 파일 열기 | <kbd>Ctrl</kbd>+<kbd>O</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> |
 | 탭 닫기 / 닫은 탭 다시 열기 | <kbd>Ctrl</kbd>+<kbd>W</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> |
 | 다음 / 이전 탭 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | 오른쪽으로 나누기 | <kbd>Ctrl</kbd>+<kbd>\\</kbd> (또는 탭을 가장자리로 끌기) |
 | 탭 복제 | 탭 우클릭 → **탭 복제**, 또는 <kbd>Ctrl</kbd>(macOS는 <kbd>Option</kbd>)을 누른 채 끌기 |
 | 확대·축소 | <kbd>Ctrl</kbd>+휠, 터치패드 오므리기·벌리기, <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd>, 원래대로 <kbd>Ctrl</kbd>+<kbd>0</kbd> |
 | 찾기 / 인쇄 | <kbd>Ctrl</kbd>+<kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>P</kbd> |
+| 폴더에서 찾기 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> |
+| 슬라이드 쇼 (처음부터 / 지금 슬라이드부터) | <kbd>F5</kbd> / <kbd>Shift</kbd>+<kbd>F5</kbd>. 다음 <kbd>→</kbd>·<kbd>Space</kbd>·클릭, 이전 <kbd>←</kbd>, 끝내기 <kbd>Esc</kbd> |
 | 이름 바꾸기 / 휴지통 (사이드바) | <kbd>F2</kbd> / <kbd>Del</kbd> |
 
 macOS에서는 대부분의 단축키에 <kbd>Ctrl</kbd> 대신 <kbd>⌘</kbd>를 씁니다. 탭 전환은 <kbd>Ctrl</kbd>+<kbd>Tab</kbd>, 휠 확대는 <kbd>Ctrl</kbd>+휠 그대로입니다(트랙패드 오므리기도 됩니다).
@@ -113,6 +119,8 @@ cd desktop
 pnpm tauri dev      # 개발 실행
 pnpm tauri build    # 지금 운영체제용 설치 파일
 ```
+
+렌더러 시험(Node와 Playwright Chromium. 처음 한 번 `pnpm --dir web exec playwright install chromium`): `pnpm --dir web test`, 파일만 골라 `pnpm --dir web test sheet-zoom`. 데스크톱 셸 시험은 `pnpm --dir desktop build:front` 뒤 `pnpm --dir desktop test`. CI가 PR마다 모두 돌립니다.
 
 구조:
 
