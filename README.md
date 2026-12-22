@@ -22,6 +22,7 @@ Website: https://jwgung.github.io/doc-viewer/
 
 - **Formats:** PDF, HWP/HWPX, DOC/DOCX, XLS/XLSX/CSV, PPT/PPTX, Markdown, plain text and images. Files with the wrong extension are detected by content.
 - **Folders and tabs:** open a folder in the sidebar and keep several documents open in tabs. Rename or delete files from the sidebar.
+- **Find in folder:** search the text of every document in the open folder and its subfolders (HWP, PDF, Word, Excel, PowerPoint, text). Click a result to open the document at that spot.
 - **Split view:** drag a tab or a file to the edge of a document to split the window, up to four panes.
 - **Session restore:** open tabs, page, zoom and split layout come back when you restart. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> reopens a closed tab. A tab can be duplicated to view two parts of one document.
 - **Video in slides:** video and audio embedded in PPTX files play on the slide.
@@ -84,6 +85,7 @@ Files with a wrong or missing extension are recognized by their content. Passwor
 | Duplicate tab | Right-click a tab → **Duplicate tab**, or drag with <kbd>Ctrl</kbd> (<kbd>Option</kbd> on macOS) |
 | Zoom | <kbd>Ctrl</kbd>+wheel, touchpad pinch, <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd>, reset with <kbd>Ctrl</kbd>+<kbd>0</kbd> |
 | Find / print | <kbd>Ctrl</kbd>+<kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>P</kbd> |
+| Find in folder | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> |
 | Rename / move to trash (sidebar) | <kbd>F2</kbd> / <kbd>Del</kbd> |
 
 On macOS, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd> for most shortcuts. Switching tabs stays <kbd>Ctrl</kbd>+<kbd>Tab</kbd>, and wheel zoom stays <kbd>Ctrl</kbd>+wheel (trackpad pinch also works).
