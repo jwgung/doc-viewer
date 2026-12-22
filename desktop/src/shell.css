@@ -807,3 +807,93 @@ iframe {
 #toast.shown {
   opacity: 1;
 }
+
+/* ---- 즐겨찾기·최근 문서(탐색기 위쪽). 별을 붙인 문서가 먼저 온다. */
+
+.recent {
+  flex: none;
+  max-height: 40%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 6px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.recent-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.recent-head:hover {
+  background: var(--hover);
+}
+
+.recent-head .line-icon {
+  width: 14px;
+  height: 14px;
+  transition: rotate 0.12s;
+}
+
+.recent-head[aria-expanded='true'] .line-icon {
+  rotate: 90deg;
+}
+
+.recent-list {
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: none;
+  list-style: none;
+}
+
+.recent-item {
+  position: relative;
+}
+
+.recent-item > .tree-row {
+  padding-left: 6px;
+  padding-right: 28px;
+}
+
+.recent-item.missing > .tree-row {
+  opacity: 0.5;
+}
+
+.recent-star {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  opacity: 0;
+}
+
+.recent-item:hover .recent-star,
+.recent-star:focus-visible,
+.recent-star[aria-pressed='true'] {
+  opacity: 1;
+}
+
+.recent-star[aria-pressed='true'] {
+  color: #e8a93a;
+}
+
+.recent-star[aria-pressed='true'] .star-shape {
+  fill: currentColor;
+}
+
+.explorer-empty .text-button + .text-button {
+  margin-top: -4px;
+}

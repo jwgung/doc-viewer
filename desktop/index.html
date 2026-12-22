@@ -43,12 +43,19 @@
         <div class="explorer-head" id="explorer-head">
           <span id="folder-name" class="folder-name"></span>
           <button type="button" id="refresh-folder" class="icon-button small" data-icon="refresh" data-label-attr="refresh"></button>
+          <button type="button" id="open-files" class="icon-button small" data-icon="file" data-label-attr="openFile"></button>
           <button type="button" id="pick-folder" class="icon-button small" data-icon="openFolder" data-label-attr="changeFolder"></button>
         </div>
+        <!-- 즐겨찾기(별)와 최근에 연 문서. 폴더를 열지 않아도 보인다(shell.js refreshRecent). -->
+        <section id="recent" class="recent" hidden>
+          <button type="button" id="recent-toggle" class="recent-head" aria-expanded="true"><span data-label="recentTitle"></span></button>
+          <ul id="recent-list" class="recent-list" role="list"></ul>
+        </section>
         <ul id="tree" class="tree" role="tree"></ul>
         <div id="no-folder" class="explorer-empty">
           <p data-label="folderHint"></p>
           <button type="button" id="pick-folder-empty" class="text-button primary" data-icon="openFolder"><span data-label="openFolder"></span></button>
+          <button type="button" id="open-files-empty" class="text-button" data-icon="file"><span data-label="openFileShort"></span></button>
         </div>
       </aside>
       <div id="explorer-resizer" class="resizer" role="separator" aria-orientation="vertical"></div>

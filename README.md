@@ -22,6 +22,7 @@ Website: https://jwgung.github.io/doc-viewer/
 
 - **Formats:** PDF, HWP/HWPX, DOC/DOCX, XLS/XLSX/CSV, PPT/PPTX, Markdown, plain text and images. Files with the wrong extension are detected by content.
 - **Folders and tabs:** open a folder in the sidebar and keep several documents open in tabs. Rename or delete files from the sidebar.
+- **Favorites and recent:** documents you open are listed at the top of the sidebar, even without a folder. Star the ones you use often. **Open file** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>) opens single files without opening their folder.
 - **Split view:** drag a tab or a file to the edge of a document to split the window, up to four panes.
 - **Session restore:** open tabs, page, zoom and split layout come back when you restart. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> reopens a closed tab. A tab can be duplicated to view two parts of one document.
 - **Video in slides:** video and audio embedded in PPTX files play on the slide.
@@ -77,7 +78,7 @@ Files with a wrong or missing extension are recognized by their content. Passwor
 
 | Action | Shortcut |
 |---|---|
-| Open folder | <kbd>Ctrl</kbd>+<kbd>O</kbd> |
+| Open folder / open file | <kbd>Ctrl</kbd>+<kbd>O</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> |
 | Close tab / reopen closed tab | <kbd>Ctrl</kbd>+<kbd>W</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> |
 | Next / previous tab | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | Split right | <kbd>Ctrl</kbd>+<kbd>\\</kbd> (or drag a tab to an edge) |
