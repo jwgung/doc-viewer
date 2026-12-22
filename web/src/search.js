@@ -208,9 +208,31 @@ export function createSearch({ container, viewer, textOf, provider }) {
   return { open, close, isOpen: () => bar.isConnected && !bar.hidden };
 }
 
-/** 찾을 글과 찾는 대상을 같은 모양으로: 공백을 빼고 소문자로(쪽별 글자도 이 모양으로 센다). */
-function normalize(text) {
-  return lowerSameLength(text.replace(/\s+/g, ''));
+/**
+ * 찾을 때 건너뛰는 글자: 제어 문자와 공백(JS \s 전부: NBSP, U+2000~U+200A, 좁은 공백 U+202F, 줄·문단 나눔 U+2028·U+2029,
+ * U+205F, U+3000, BOM 등)과 폭 없는 공백 U+200B. 찾을 글(normalize)과 그려진 글자(textIndex)가 같은 규칙을 써야 한다.
+ * 둘이 다르면 쪽별 개수에는 잡혀 '1/1'이 뜨는데 화면에서는 범위를 못 찾아 아무것도 표시되지 않았다.
+ */
+export function skipsChar(code) {
+  return (
+    code <= 32 ||
+    code === 0xa0 ||
+    code === 0x1680 ||
+    (code >= 0x2000 && code <= 0x200b) ||
+    code === 0x2028 ||
+    code === 0x2029 ||
+    code === 0x202f ||
+    code === 0x205f ||
+    code === 0x3000 ||
+    code === 0xfeff
+  );
+}
+
+const SKIPPED = /[\u0000-\u0020\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+/g;
+
+/** 찾을 글과 찾는 대상을 같은 모양으로: 건너뛰는 글자(skipsChar)를 빼고 소문자로(쪽별 글자도 이 모양으로 센다). */
+export function normalize(text) {
+  return lowerSameLength(text.replace(SKIPPED, ''));
 }
 
 /** 소문자로. 길이가 바뀌는 드문 글자(İ 등)는 그 글자만 그대로 둬 위치가 어긋나지 않게 한다. */
@@ -242,7 +264,7 @@ function textIndex(root) {
     const lower = lowerSameLength(data);
     for (let i = 0; i < data.length; i++) {
       const code = data.charCodeAt(i);
-      if (code <= 32 || code === 0xa0 || code === 0x3000 || (code >= 0x2000 && code <= 0x200b)) continue;
+      if (skipsChar(code)) continue;
       if (text.length * 2 + 2 > at.length) {
         const grown = new Uint32Array(at.length * 2);
         grown.set(at);
