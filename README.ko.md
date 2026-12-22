@@ -25,6 +25,7 @@ PDF, 한글, 워드, 엑셀, 파워포인트 문서를 보는 데스크톱 뷰�
 - **폴더에서 찾기:** 폴더 안 모든 문서의 본문(PDF, 한글, 워드, 엑셀, 파워포인트, 텍스트)을 한 번에 찾고, 결과를 누르면 그 자리를 엽니다.
 - **화면 나누기:** 탭이나 파일을 문서 가장자리로 끌어 놓으면 화면이 나뉩니다(최대 4칸).
 - **이어 보기:** 다시 켜면 열려 있던 탭, 보던 쪽, 확대, 나눈 화면이 그대로 열립니다. 닫은 탭은 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>로 다시 엽니다. 탭을 복제해 한 문서의 두 곳을 나란히 볼 수 있습니다.
+- **슬라이드 쇼:** PPT·PPTX를 화면 가득 발표합니다(<kbd>F5</kbd>, 지금 슬라이드부터 <kbd>Shift</kbd>+<kbd>F5</kbd>). 클릭 애니메이션은 누를 때마다 하나씩 나타납니다.
 - **슬라이드 동영상:** PPTX에 들어 있는 동영상과 소리를 슬라이드에서 재생합니다.
 - **밝은 화면과 어두운 화면:** 시스템 설정을 따릅니다.
 
@@ -86,6 +87,7 @@ PDF, 한글, 워드, 엑셀, 파워포인트 문서를 보는 데스크톱 뷰�
 | 확대·축소 | <kbd>Ctrl</kbd>+휠, 터치패드 오므리기·벌리기, <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd>, 원래대로 <kbd>Ctrl</kbd>+<kbd>0</kbd> |
 | 찾기 / 인쇄 | <kbd>Ctrl</kbd>+<kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>P</kbd> |
 | 폴더에서 찾기 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> |
+| 슬라이드 쇼 (처음부터 / 지금 슬라이드부터) | <kbd>F5</kbd> / <kbd>Shift</kbd>+<kbd>F5</kbd>. 다음 <kbd>→</kbd>·<kbd>Space</kbd>·클릭, 이전 <kbd>←</kbd>, 끝내기 <kbd>Esc</kbd> |
 | 이름 바꾸기 / 휴지통 (사이드바) | <kbd>F2</kbd> / <kbd>Del</kbd> |
 
 macOS에서는 대부분의 단축키에 <kbd>Ctrl</kbd> 대신 <kbd>⌘</kbd>를 씁니다. 탭 전환은 <kbd>Ctrl</kbd>+<kbd>Tab</kbd>, 휠 확대는 <kbd>Ctrl</kbd>+휠 그대로입니다(트랙패드 오므리기도 됩니다).

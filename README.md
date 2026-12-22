@@ -25,6 +25,7 @@ Website: https://jwgung.github.io/doc-viewer/
 - **Find in folder:** search the text of every document in the folder (PDF, HWP, Word, Excel, PowerPoint, text) at once; click a result to open it there.
 - **Split view:** drag a tab or a file to the edge of a document to split the window, up to four panes.
 - **Session restore:** open tabs, page, zoom and split layout come back when you restart. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> reopens a closed tab. A tab can be duplicated to view two parts of one document.
+- **Slide show:** play PPT/PPTX full screen (<kbd>F5</kbd>, or <kbd>Shift</kbd>+<kbd>F5</kbd> from the current slide). Click animations appear one step at a time.
 - **Video in slides:** video and audio embedded in PPTX files play on the slide.
 - **Light and dark theme**, following the system setting.
 
@@ -86,6 +87,7 @@ Files with a wrong or missing extension are recognized by their content. Passwor
 | Zoom | <kbd>Ctrl</kbd>+wheel, touchpad pinch, <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd>, reset with <kbd>Ctrl</kbd>+<kbd>0</kbd> |
 | Find / print | <kbd>Ctrl</kbd>+<kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>P</kbd> |
 | Find in folder | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> |
+| Slide show (from start / from this slide) | <kbd>F5</kbd> / <kbd>Shift</kbd>+<kbd>F5</kbd>; next <kbd>→</kbd>, <kbd>Space</kbd> or click; previous <kbd>←</kbd>; exit <kbd>Esc</kbd> |
 | Rename / move to trash (sidebar) | <kbd>F2</kbd> / <kbd>Del</kbd> |
 
 On macOS, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd> for most shortcuts. Switching tabs stays <kbd>Ctrl</kbd>+<kbd>Tab</kbd>, and wheel zoom stays <kbd>Ctrl</kbd>+wheel (trackpad pinch also works).

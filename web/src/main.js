@@ -66,6 +66,10 @@ let folderSearch = null;
 let outlineLoader = null;
 /** 쪽 번호 → 그 쪽의 발표자 노트 글자. 노트가 있는 발표 자료만 ctx.setNotes로 준다. */
 let notesOf = null;
+/** 슬라이드 쇼를 할 수 있는 렌더러(발표 자료)가 ctx.setSlideshow로 준다: { count, size, steps(index), render(index, step, el) } */
+let slideshowSource = null;
+/** 진행 중인 슬라이드 쇼 */
+let slideshow = null;
 /** 발표자 노트 칸(켰을 때만 있다) */
 let notesPanel = null;
 /** 확대·축소를 스스로 하는 렌더러(그림)가 ctx.setZoomer로 준다: (비율, focusX, focusY) → 적용된 비율 */
@@ -104,6 +108,26 @@ window.viewer = {
     folderSearch ??= (await import('./folder-search.js')).createFolderSearch();
     return folderSearch.search(files, query, options);
   },
+  /**
+   * 슬라이드 쇼를 시작한다(발표 자료만, 앱이 'slideshow' 알림을 받은 뒤). fromCurrent면 지금 슬라이드부터, 아니면 처음부터.
+   * 끝나면 'slideshowEnd'(page: 마지막으로 본 슬라이드, 0부터)를 알리고 보기도 그 슬라이드로 옮긴다.
+   */
+  startSlideshow: async (fromCurrent = false) => {
+    if (!slideshowSource || slideshow) return;
+    search?.close();
+    const { startSlideshow } = await import('./slideshow.js');
+    slideshow = startSlideshow({
+      ...slideshowSource,
+      start: fromCurrent ? (viewer?.current ?? 0) : 0,
+      onEnd: (page) => {
+        slideshow = null;
+        viewer?.goTo(page);
+        report('slideshowEnd', { page });
+      },
+    });
+  },
+  /** 슬라이드 쇼를 끝낸다(앱이 창 전체 화면을 끝냈을 때 등). */
+  stopSlideshow: () => slideshow?.stop(),
   /**
    * 인쇄 준비: 모든 쪽을 인쇄용 층에 그린 뒤 'printReady'(첫 쪽 크기)를 알린다. 그리는 동안 'printProgress'(done, total)를,
    * cancelPrint()로 멈추면 'printCancelled'를, 그 밖의 오류면 'printFailed'(message)를 알린다.
@@ -378,6 +402,11 @@ async function open({ fmt: format, src, name = '', mode = 'scroll', fit, page = 
     setOutline(loader) {
       outlineLoader = loader;
       report('outline');
+    },
+    /** 발표 자료가 슬라이드 쇼에 쓸 그리기 함수를 준다. 앱은 이 알림을 받으면 '슬라이드 쇼' 단추를 보인다. */
+    setSlideshow(source) {
+      slideshowSource = source;
+      report('slideshow');
     },
     /** 발표자 노트가 있는 발표 자료가 쪽별 노트를 주는 함수를 준다. 앱은 이 알림을 받으면 '발표자 노트' 메뉴를 보인다. */
     setNotes(source) {
