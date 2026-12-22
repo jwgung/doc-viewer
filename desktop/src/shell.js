@@ -745,7 +745,7 @@ function dropRenderer(tab) {
   viewerOf(tab)?.closeOverlay(); // 모아 두던 읽던 위치를 바로 알리게 한다(검색 막대도 닫힌다).
   // 되살린 확대를 아직 적용하기 전(그리는 중)이면 그 값을 그대로 둔다.
   if (tab.frame.src && tab.savedZoom === 1) tab.savedZoom = tab.zoom;
-  Object.assign(tab, { zoom: 1, loading: false, hasOutline: false, hasNotes: false, notesShown: false });
+  Object.assign(tab, { zoom: 1, loading: false, hasOutline: false, hasNotes: false, notesShown: false, outlineShown: false });
   const old = tab.frame;
   tab.frame = createFrame(tab);
   old.remove();
@@ -1228,6 +1228,7 @@ function showToolbar() {
     lineIcon('chevronDown'),
   );
   outlineButton.hidden = !tab.hasOutline;
+  outlineButton.setAttribute('aria-pressed', String(!!tab.outlineShown));
   notesButton.hidden = !tab.hasNotes;
   notesButton.setAttribute('aria-pressed', String(tab.notesShown));
   zoomLabel.textContent = `${Math.round(tab.zoom * 100)}%`;
@@ -1252,6 +1253,16 @@ window.viewerHost = {
     switch (event) {
       case 'outline':
         tab.hasOutline = true;
+        // 목차 칸을 열어 두고 쓰던 사람에게는 목차가 있는 문서마다 칸을 연다(다 그린 뒤).
+        if (loadPref('outlineDocked') && !tab.outlineShown) {
+          if (tab.loading) tab.openOutlineWhenReady = true;
+          else viewerOf(tab)?.openOutline();
+        }
+        break;
+      case 'outlinePanel':
+        tab.outlineShown = data.open;
+        // 사용자가 직접 열고 닫은 것만 기억한다(문서를 닫거나 잠재울 때는 알림이 오지 않는다).
+        savePref('outlineDocked', data.open);
         break;
       case 'notes':
         tab.hasNotes = true;
@@ -1274,6 +1285,10 @@ window.viewerHost = {
         tab.loading = false;
         showPaneLoading(tab.pane);
         if (tab === active) showToolbar();
+        if (tab.openOutlineWhenReady) {
+          tab.openOutlineWhenReady = false;
+          viewerOf(tab)?.openOutline();
+        }
         // 지난번 확대 비율로 되돌린다(렌더러는 처음 크기로 연다).
         if (tab.savedZoom !== 1) viewerOf(tab)?.setZoom(tab.savedZoom);
         tab.savedZoom = 1;

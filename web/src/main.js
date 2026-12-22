@@ -64,6 +64,8 @@ let search = null;
 let outlineLoader = null;
 /** 쪽 번호 → 그 쪽의 발표자 노트 글자. 노트가 있는 발표 자료만 ctx.setNotes로 준다. */
 let notesOf = null;
+/** 데스크톱 목차 칸(열었을 때만 있다) */
+let outlinePanel = null;
 /** 발표자 노트 칸(켰을 때만 있다) */
 let notesPanel = null;
 /** 확대·축소를 스스로 하는 렌더러(그림)가 ctx.setZoomer로 준다: (비율, focusX, focusY) → 적용된 비율 */
@@ -142,10 +144,32 @@ window.viewer = {
   /** 인쇄 준비를 멈춘다(앱의 진행 표시 '취소'). */
   cancelPrint: () => printJob?.abort.abort(),
   finishPrint: async () => (await import('./print.js')).finishPrint(viewer),
-  /** 목차 시트를 연다(앱의 '더 보기' → 목차). */
+  /**
+   * 목차를 연다(앱의 '더 보기' → 목차). 휴대전화는 아래에서 올라오는 시트로, 데스크톱 셸에서는 문서 왼쪽 칸으로 보이고
+   * 다시 부르면 칸을 닫는다. 칸을 열고 닫으면 'outlinePanel'(open)을 알린다.
+   */
   openOutline: async () => {
-    const { openOutline } = await import('./outline.js');
-    openOutline((await outlineLoader?.().catch(() => [])) ?? []);
+    const { openOutline, openOutlinePanel } = await import('./outline.js');
+    if (!desktopHost()) {
+      openOutline((await outlineLoader?.().catch(() => [])) ?? []);
+      return;
+    }
+    if (outlinePanel) {
+      outlinePanel.close();
+      return;
+    }
+    const items = (await outlineLoader?.().catch(() => [])) ?? [];
+    if (outlinePanel) return; // 기다리는 사이 이미 열렸다(두 번 누름)
+    outlinePanel = openOutlinePanel(items, {
+      current: viewer?.current ?? 0,
+      onClose: () => {
+        outlinePanel = null;
+        relayout();
+        report('outlinePanel', { open: false });
+      },
+    });
+    relayout();
+    report('outlinePanel', { open: true });
   },
   /** 앱의 뒤로 가기: 열린 시트(입력·목차)나 검색 막대가 있으면 그것만 닫고 true를 돌려준다. */
   closeOverlay: () => {
@@ -195,6 +219,13 @@ function setZoom(value, focusX = innerWidth / 2, focusY = innerHeight / 2) {
   scrollTo(scrollX, ratio * root.scrollHeight - focusY);
   report('shrink', { value: next });
   return next;
+}
+
+/** 문서 자리 폭이 바뀌었다(목차 칸을 열고 닫음): 쪽을 새 폭에 맞춘다. 창 크기가 바뀐 것은 쪽 뷰어가 스스로 맞춘다. */
+function relayout() {
+  if (!viewer) return;
+  if (viewer.mode !== 'scroll' || viewer.fit === 'page') viewer.render();
+  else viewer.redrawResized?.();
 }
 
 /**
@@ -334,6 +365,7 @@ async function open({ fmt: format, src, name = '', mode = 'scroll', fit, page = 
       paged.onPageChange = (index) => {
         reportPosition({ page: index });
         showNotes();
+        outlinePanel?.setCurrent(index);
       };
     },
     askPassword(incorrect) {
