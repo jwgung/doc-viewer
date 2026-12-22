@@ -8,7 +8,7 @@ const { page, errors, close } = await openShell({
   files: { '/docs/a.pdf': makePdf(['alpha one', 'alpha two']), '/docs/sub/note.md': '# Note\n\nhello world\n', '/docs/plain.txt': 'plain text' },
 });
 try {
-  assert.deepEqual(await page.locator('.tree-name').allTextContents(), ['sub', 'a.pdf', 'plain.txt']);
+  assert.deepEqual(await page.locator('#tree .tree-name').allTextContents(), ['sub', 'a.pdf', 'plain.txt']);
   await openFromTree(page, 'a.pdf');
   const pdf = await shownFrame(page);
   await pdf.waitForSelector('.page canvas');

@@ -23,7 +23,9 @@ class FakeApp {
     this.closed = new Map();
     this.nextId = 0;
     this.pending = [];
+    this.recent = []; // { path, favorite } 최근에 연 것부터
     this.session = session;
+    this.picked = []; // 파일 열기 대화상자에서 고를 경로
     this.calls = [];
     this.handlers = handlers;
   }
@@ -35,6 +37,13 @@ class FakeApp {
       this.open.set(id, path);
     }
     return { id, src: `/doc/${id}`, name: nameOf(path), contentFmt: null, textFmt: null };
+  }
+
+  /** 사용자가 연 문서를 기억하고 번호를 붙인다(src-tauri/src/recent.rs remember). */
+  openByUser(path) {
+    const favorite = this.recent.find((e) => e.path === path)?.favorite ?? false;
+    this.recent = [{ path, favorite }, ...this.recent.filter((e) => e.path !== path)];
+    return this.register(path);
   }
 
   /** 문서 번호가 가리키는 파일 내용(doc 스킴) */
@@ -59,8 +68,27 @@ class FakeApp {
       case 'take_documents':
         return this.pending.splice(0);
       case 'open_file':
-        if (!this.files.has(args.path)) throw 'outside folder';
-        return this.register(args.path);
+      case 'open_recent':
+        if (!this.files.has(args.path)) throw 'missing';
+        return this.openByUser(args.path);
+      case 'pick_files':
+        return this.picked.map((path) => this.openByUser(path));
+      case 'recent_documents':
+        return [...this.recent.filter((e) => e.favorite), ...this.recent.filter((e) => !e.favorite)].map(({ path, favorite }) => ({
+          path,
+          name: nameOf(path),
+          folder: path.slice(0, path.lastIndexOf('/')),
+          favorite,
+          exists: this.files.has(path),
+        }));
+      case 'is_favorite':
+        return this.recent.some((e) => e.path === this.open.get(args.id) && e.favorite);
+      case 'set_favorite':
+        this.recent.find((e) => e.path === (args.path ?? this.open.get(args.id))).favorite = args.favorite;
+        return null;
+      case 'forget_recent':
+        this.recent = this.recent.filter((e) => e.path !== args.path);
+        return null;
       case 'duplicate_document':
         return this.register(this.open.get(args.id), false);
       case 'reopen_document':
@@ -169,4 +197,4 @@ export async function shownFrame(page, pane = '.pane.focused') {
 }
 
 /** 사이드바에서 파일을 누른다. */
-export const openFromTree = (page, name) => page.locator('.tree-row', { hasText: name }).click();
+export const openFromTree = (page, name) => page.locator('#tree .tree-row', { hasText: name }).click();
