@@ -734,7 +734,9 @@ function createFrame(tab) {
     // 문서 안을 누르면 그 칸이 초점 칸이 된다(iframe 안 포인터는 셸 칸까지 올라오지 않는다).
     win?.addEventListener('pointerdown', () => focusPane(tab.pane), true);
     // 나눈 화면 함께 스크롤: 이 탭이 움직이면 다른 칸의 보이는 탭을 같은 자리로 옮긴다.
-    win?.addEventListener('scroll', () => followScroll(tab), { passive: true });
+    // 표는 문서 안쪽 상자에서 스크롤하므로 capture로 듣는다.
+    win?.addEventListener('scroll', () => followScroll(tab), { passive: true, capture: true });
+    for (const type of ['wheel', 'pointerdown', 'keydown', 'touchstart']) win?.addEventListener(type, () => (syncLeader = tab), { passive: true, capture: true });
     win?.addEventListener('viewerpagechange', () => followScroll(tab));
   });
   tab.pane.frames.appendChild(frame);
@@ -1556,7 +1558,12 @@ function onKey(e) {
   const ctrl = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
   // 슬라이드 쇼 중에는 넘기기·끝내기를 렌더러(slideshow.js)가 받는다. 셸 단축키(탭 닫기 등)는 쓰지 않는다.
+  // 셸에 초점이 남아 있으면(문서 밖을 눌렀을 때) 끝내기만 여기서 받고 초점을 문서로 돌려준다.
   if (presenting) {
+    if (e.view === window) {
+      if (e.key === 'Escape') viewerOf(presenting)?.stopSlideshow();
+      presenting?.frame.focus();
+    }
     if (ctrl && ['w', 'o', 'p', 'f', 'tab', '\\', '=', '+', '-', '0'].includes(key)) e.preventDefault();
     return;
   }
@@ -1952,36 +1959,47 @@ async function showFolder(folder) {
 }
 
 // ---- 나눈 화면 함께 스크롤: 켜 두면 한 칸에서 스크롤하거나 쪽을 넘길 때 다른 칸의 보이는 탭도 같은 자리로 간다.
-// 쪽 있는 문서끼리는 같은 쪽과 쪽 안 위치로, 그 밖에는 문서 전체에서 내려온 비율로 맞춘다(web/src/main.js getSyncPosition).
-// 따라 움직인 칸이 보낸 스크롤은 잠깐 무시해 서로 되받아 흔들리지 않게 한다.
+// 쪽 있는 문서끼리는 같은 쪽과 쪽 안 위치로, 표끼리는 같은 행·열 자리로, 그 밖에는 문서 전체에서 내려온 비율로 맞춘다
+// (web/src/main.js getSyncPosition). 쪽 있는 문서는 켤 때 서로 어긋나 있던 쪽 차이를 그대로 두고 함께 움직인다: 쪽이 늘어난
+// 새 판본은 같은 내용이 보이게 맞춰 놓고 켜면 된다.
+// 마지막으로 사람이 만진 탭(syncLeader)만 다른 탭을 이끈다. 따라 움직인 탭의 스크롤·쪽 바뀜은 늦게 와도 되받지 않는다.
 
 let syncScroll = loadPref('syncScroll') ?? false;
-/** 따라 움직인 탭이 보낸 스크롤을 무시하는 시간(ms) */
-const SYNC_ECHO_MS = 120;
+let syncLeader = null;
 let syncFrame = 0;
+
+const syncPage = (tab) => {
+  const position = viewerOf(tab)?.getSyncPosition?.();
+  return position?.page === undefined ? null : position.page + position.within;
+};
 
 function setSyncScroll(on) {
   syncScroll = on;
   savePref('syncScroll', on);
   $('sync-scroll').setAttribute('aria-pressed', String(on));
-  if (on && active) followScroll(active, true);
+  for (const tab of tabs) tab.syncShift = 0;
+  if (!on || !active) return;
+  syncLeader = active;
+  const base = syncPage(active);
+  for (const { active: tab } of panes) {
+    const page = tab && base !== null ? syncPage(tab) : null;
+    if (page !== null) tab.syncShift = Math.round(page - base);
+  }
+  followScroll(active);
 }
 
-function followScroll(source, now = false) {
-  if (!syncScroll || panes.length < 2 || source.pane.active !== source || performance.now() < (source.syncEcho ?? 0)) return;
-  const sync = () => {
+function followScroll(source) {
+  if (!syncScroll || panes.length < 2 || syncFrame || source !== (syncLeader ?? active) || source.pane.active !== source) return;
+  syncFrame = requestAnimationFrame(() => {
     syncFrame = 0;
     const position = viewerOf(source)?.getSyncPosition?.();
     if (!position) return;
-    for (const pane of panes) {
-      const target = pane.active;
-      if (!target || target === source || pane === source.pane || !viewerOf(target)?.setSyncPosition) continue;
-      target.syncEcho = performance.now() + SYNC_ECHO_MS;
-      viewerOf(target).setSyncPosition(position);
+    for (const { active: target } of panes) {
+      if (!target || target === source || target.loading) continue;
+      const shift = (target.syncShift ?? 0) - (source.syncShift ?? 0);
+      viewerOf(target)?.setSyncPosition?.(position.page === undefined ? position : { ...position, page: position.page + shift });
     }
-  };
-  if (now) sync();
-  else if (!syncFrame) syncFrame = requestAnimationFrame(sync);
+  });
 }
 
 $('sync-scroll').setAttribute('aria-pressed', String(syncScroll));

@@ -97,6 +97,7 @@ function installTauri() {
       return () => listeners.set(event, listeners.get(event).filter((other) => other !== handler));
     },
     onCloseRequested: async () => () => {},
+    setFullscreen: async (on) => void (document.body.dataset.fullscreen = String(on)),
   };
   window.__TAURI__ = {
     core: {

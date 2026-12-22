@@ -73,15 +73,23 @@ export async function render(bytes, container, ctx) {
   // 발표자 노트: 노트가 있는 발표 자료만 앱에 알린다(앱이 '발표자 노트' 메뉴를 보인다).
   if (hasNotes(pres, bytes)) ctx.setNotes((index) => pres.slides[index]?.notes);
   // 슬라이드 쇼: 애니메이션이 있으면 클릭 묶음마다 한 단계씩, 아직 나오지 않은 요소를 숨겨 그린다.
+  // 첫 묶음이 클릭 없이 시작하면(이전 효과와 함께·다음에) 슬라이드가 뜰 때 이미 나온 것으로 둔다.
+  const showSteps = (index) => {
+    const groups = groupSteps(pres.slides[index].animations);
+    return { groups, shown: groups.length && groups[0][0].trigger !== 'click' ? 1 : 0 };
+  };
   ctx.setSlideshow({
     count,
     size,
-    steps: (index) => groupSteps(pres.slides[index].animations).length,
+    hidden: (index) => !!pres.slides[index].hidden,
+    steps: (index) => {
+      const { groups, shown } = showSteps(index);
+      return groups.length - shown;
+    },
     render: (index, step, el) => {
-      const slide = pres.slides[index];
-      const groups = groupSteps(slide.animations);
-      const hiddenElements = groups.length ? [...hiddenBefore(groups, step)] : undefined;
-      el.innerHTML = renderSlideToSvg(pres, slide, { textMode: 'html', hiddenElements });
+      const { groups, shown } = showSteps(index);
+      const hiddenElements = groups.length ? [...hiddenBefore(groups, step + shown)] : undefined;
+      el.innerHTML = renderSlideToSvg(pres, pres.slides[index], { textMode: 'html', hiddenElements });
       attachMediaPlayers(el, (info) => pres.mediaUrl?.(info) ?? null);
     },
   });

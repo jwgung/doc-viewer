@@ -74,6 +74,8 @@ let slideshow = null;
 let notesPanel = null;
 /** 확대·축소를 스스로 하는 렌더러(그림)가 ctx.setZoomer로 준다: (비율, focusX, focusY) → 적용된 비율 */
 let zoomer = null;
+/** 문서 창이 아니라 안쪽 상자에서 스크롤하는 렌더러(표)의 그 상자. ctx.setScrollArea로 준다. */
+let scrollArea = null;
 /** 쪽 없는 문서의 확대 비율(CSS zoom) */
 let flowZoom = 1;
 let zoomTimer = null;
@@ -131,8 +133,13 @@ window.viewer = {
   /**
    * 나눈 화면 함께 스크롤(데스크톱 셸): 지금 보는 자리. 쪽 있는 문서는 { page, within(그 쪽에서 내려온 비율) },
    * 모든 문서는 { ratio(문서 전체에서 내려온 비율) }도 준다(쪽 있는 문서와 없는 문서를 나란히 볼 때 쓴다).
+   * 표는 { left, top(px), ratio }를 준다: 표끼리는 같은 행·열 자리로 맞춘다.
    */
   getSyncPosition: () => {
+    if (scrollArea) {
+      const range = scrollArea.scrollHeight - scrollArea.clientHeight;
+      return { left: scrollArea.scrollLeft, top: scrollArea.scrollTop, ratio: range > 0 ? scrollArea.scrollTop / range : 0 };
+    }
     const max = document.documentElement.scrollHeight - innerHeight;
     const position = { ratio: max > 0 ? scrollY / max : 0 };
     if (!viewer) return position;
@@ -144,6 +151,11 @@ window.viewer = {
   },
   /** getSyncPosition이 준 자리로 간다. 쪽 있는 문서끼리는 쪽과 쪽 안 비율로, 그 밖에는 전체 비율로 맞춘다. */
   setSyncPosition: (position) => {
+    if (scrollArea) {
+      if (position.top !== undefined) scrollArea.scrollTo(position.left, position.top);
+      else scrollArea.scrollTop = position.ratio * (scrollArea.scrollHeight - scrollArea.clientHeight);
+      return;
+    }
     if (viewer && position.page !== undefined) {
       const page = Math.max(0, Math.min(position.page, viewer.doc.count - 1));
       if (viewer.mode !== 'scroll' || !viewer.slots) {
@@ -434,6 +446,9 @@ async function open({ fmt: format, src, name = '', mode = 'scroll', fit, page = 
     setOutline(loader) {
       outlineLoader = loader;
       report('outline');
+    },
+    setScrollArea(element) {
+      scrollArea = element;
     },
     /** 발표 자료가 슬라이드 쇼에 쓸 그리기 함수를 준다. 앱은 이 알림을 받으면 '슬라이드 쇼' 단추를 보인다. */
     setSlideshow(source) {

@@ -24,6 +24,7 @@ use tauri::{
     AppHandle, DragDropEvent, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_window_state::StateFlags;
 
 // WebView2는 사용자 스킴을 http://<스킴>.localhost로 부른다. 웹 렌더러 CSP도 이 출처를 허용한다(scripts/build-front.js).
 #[cfg(windows)]
@@ -660,8 +661,8 @@ fn main() {
             deliver_later(app, paths, None);
         }))
         .plugin(tauri_plugin_dialog::init())
-        // 창 크기·위치·최대화를 기억해 다음에 그대로 연다.
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // 창 크기·위치·최대화를 기억해 다음에 그대로 연다. 전체 화면은 슬라이드 쇼에서만 쓰므로 기억하지 않는다.
+        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::all() & !StateFlags::FULLSCREEN).build())
         .manage(Documents::default())
         // 큰 문서(통째로 읽는 형식)를 읽는 동안 창이 멈추지 않게 따로 스레드에서 읽는다.
         .register_asynchronous_uri_scheme_protocol("doc", |ctx, request, responder| {
