@@ -55,17 +55,13 @@ let pdfPrint = null;
 /** 진행 중인 인쇄 준비 { abort, done, superseded }. window.viewer.cancelPrint가 멈추고, 새 준비가 끝나기를 기다린다. */
 let printJob = null;
 let opened = false;
-/** 연 문서의 주소(폴더 검색이 글자 파일의 원문을 다시 읽는다) */
-let openedSrc = null;
-/** 폴더 검색이 한 문서에서 모으는 글자 수 상한(아주 큰 문서가 메모리를 다 쓰지 않게) */
-const MAX_EXTRACT_CHARS = 2_000_000;
 /** 쪽 있는 문서의 쪽별 글자(검색용). 렌더러가 ctx.setTextSource로 준다. */
 let textSource = null;
-/** 쪽별 글자를 띄어쓰기가 살아 있는 글로 주는 렌더러(HWP: 그린 글자에는 띄어쓰기가 없다). 폴더 검색이 textSource 대신 쓴다. */
-let plainTextSource = null;
 /** 렌더러가 직접 찾고 보여 주는 검색(가상 스크롤 표). ctx.setSearchProvider로 준다. */
 let searchProvider = null;
 let search = null;
+/** 여러 문서에서 찾기(searchFiles) */
+let folderSearch = null;
 /** 목차 항목을 돌려주는 함수. 렌더러가 ctx.setOutline으로 주거나, 쪽 없는 문서는 그려진 제목으로 만든다. */
 let outlineLoader = null;
 /** 쪽 번호 → 그 쪽의 발표자 노트 글자. 노트가 있는 발표 자료만 ctx.setNotes로 준다. */
@@ -92,40 +88,21 @@ window.viewer = {
   setChrome: (visible) => document.body.classList.toggle('reading', !visible),
   /** 발표자 노트 칸을 켜고 끈다(앱의 '더 보기' → 발표자 노트). 노트가 없는 문서면 아무것도 하지 않는다. */
   setNotes: (visible) => setNotes(visible),
-  /** 문서 안 검색 막대를 연다(앱 상단바의 검색 버튼). query를 주면 그 글로 바로 찾는다(폴더 검색 결과를 열 때). */
-  openSearch: async (query) => {
+  /**
+   * 문서 안 검색 막대를 연다(앱 상단바의 검색 버튼). 윈도우 셸의 폴더에서 찾기는 찾을 글(query)과, 알면 그 쪽(page, 0부터)을
+   * 넘겨 바로 찾는다.
+   */
+  openSearch: async ({ query, page } = {}) => {
     if (!search) {
       const { createSearch } = await import('./search.js');
       search ??= createSearch({ container, viewer: () => viewer, textOf: () => textSource, provider: () => searchProvider });
     }
-    search.open(typeof query === 'string' ? query : undefined);
+    search.open(query, page);
   },
-  /** 쪽 있는 문서에서 그 쪽(0부터)으로 간다(폴더 검색 결과를 이미 열린 탭에서 열 때). */
-  goToPage: (index) => viewer?.goTo(Math.max(0, Math.min(index, viewer.doc.count - 1))),
-  /**
-   * 폴더 검색(데스크톱 셸)이 문서 전체 글자를 모은다: [{ page?(0부터), label?, text }].
-   * 쪽 있는 문서는 쪽마다(문서 안 검색과 같은 쪽별 글자), 표는 시트마다, 글자 파일은 원문 한 덩어리. 그림은 빈 목록.
-   * 문서를 다 그린 뒤('done' 알림 뒤)에 부른다.
-   */
-  extractText: async () => {
-    const units = [];
-    let total = 0;
-    const add = (unit) => {
-      const text = unit.text.slice(0, Math.max(0, MAX_EXTRACT_CHARS - total));
-      total += text.length;
-      if (text) units.push({ ...unit, text });
-    };
-    if (searchProvider?.texts) {
-      for (const unit of await searchProvider.texts()) add(unit);
-    } else if (viewer && textSource) {
-      await viewer.doc.paginated;
-      const source = plainTextSource ?? textSource;
-      for (let page = 0; page < viewer.doc.count && total < MAX_EXTRACT_CHARS; page++) add({ page, text: await source(page).catch(() => '') });
-    } else if (fmt !== 'image' && openedSrc) {
-      const { decodeText } = await import('./text.js');
-      add({ text: decodeText(await fetchDocument(openedSrc)) });
-    }
-    return units;
+  /** 여러 문서의 본문에서 찾는다(윈도우 셸의 폴더에서 찾기). 셸이 문서 없이 띄운 창에서 부른다. folder-search.js 참고. */
+  searchFiles: async (files, query, options) => {
+    folderSearch ??= (await import('./folder-search.js')).createFolderSearch();
+    return folderSearch.search(files, query, options);
   },
   /**
    * 인쇄 준비: 모든 쪽을 인쇄용 층에 그린 뒤 'printReady'(첫 쪽 크기)를 알린다. 그리는 동안 'printProgress'(done, total)를,
@@ -346,7 +323,6 @@ function flushPosition() {
 async function open({ fmt: format, src, name = '', mode = 'scroll', fit, page = 0, scroll = 0, notes = false }) {
   if (opened) return;
   opened = true;
-  openedSrc = src;
   fmt = format;
   const t0 = performance.now();
   let firstPageMs = null;
@@ -377,9 +353,6 @@ async function open({ fmt: format, src, name = '', mode = 'scroll', fit, page = 
     /** 쪽 있는 렌더러가 쪽별 글자를 주면, 아직 그리지 않은 쪽까지 검색할 수 있다. */
     setTextSource(source) {
       textSource = source;
-    },
-    setPlainTextSource(source) {
-      plainTextSource = source;
     },
     setSearchProvider(provider) {
       searchProvider = provider;

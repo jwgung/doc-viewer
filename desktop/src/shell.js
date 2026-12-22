@@ -1,7 +1,7 @@
 // 윈도우 셸: 상단바, 왼쪽 폴더 탐색기, 문서 탭. 탭마다 iframe으로 viewer.html(웹 렌더러)을 띄우고 window.viewer API로만 부른다.
 // 문서 파일은 Rust가 탭 번호를 붙여 doc 스킴으로 내준다(src-tauri/src/main.rs).
-import { EXTENSIONS, defaultSettings, formatOf, isPaged, settingsGroup } from './formats.js';
 import { createFolderSearch } from './folder-search.js';
+import { EXTENSIONS, defaultSettings, formatOf, isPaged, settingsGroup } from './formats.js';
 import { fileIcon, folderIcon, lineIcon } from './icons.js';
 
 const STRINGS = {
@@ -66,17 +66,6 @@ const STRINGS = {
     upToDate: '최신 버전입니다.',
     updateDevBuild: '시험 빌드는 업데이트를 확인하지 않습니다.',
     updateCheckFailed: '업데이트를 확인하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.',
-    folderSearch: '폴더 전체에서 찾기 (Ctrl+Shift+F)',
-    folderSearchPlaceholder: '폴더의 모든 문서에서 찾기',
-    folderSearchClose: '폴더 검색 닫기',
-    folderSearchPage: (page) => `${page}쪽`,
-    folderSearchMore: (count) => `${count}곳 더`,
-    folderSearchFound: (files, hits) => `문서 ${files}개에서 ${hits}곳`,
-    folderSearchNone: '찾는 글이 없습니다.',
-    folderSearchReading: (done, total) => `문서 읽는 중 ${done}/${total}`,
-    folderSearchReady: (total) => `문서 ${total}개를 읽었습니다.`,
-    folderSearchEmpty: '이 폴더에는 찾을 문서가 없습니다.',
-    folderSearchFailed: (count) => `읽지 못한 문서 ${count}개(암호 문서 등)`,
   },
   en: {
     openFolder: 'Open folder',
@@ -139,17 +128,6 @@ const STRINGS = {
     upToDate: "You're on the latest version.",
     updateDevBuild: "Test builds don't check for updates.",
     updateCheckFailed: "Couldn't check for updates. Check your connection and try again.",
-    folderSearch: 'Find in folder (Ctrl+Shift+F)',
-    folderSearchPlaceholder: 'Find in every document in the folder',
-    folderSearchClose: 'Close folder search',
-    folderSearchPage: (page) => `p. ${page}`,
-    folderSearchMore: (count) => `${count} more`,
-    folderSearchFound: (files, hits) => `${hits} in ${files} ${files === 1 ? 'document' : 'documents'}`,
-    folderSearchNone: 'No results.',
-    folderSearchReading: (done, total) => `Reading documents ${done}/${total}`,
-    folderSearchReady: (total) => `Read ${total} ${total === 1 ? 'document' : 'documents'}.`,
-    folderSearchEmpty: 'No documents to search in this folder.',
-    folderSearchFailed: (count) => `${count} couldn't be read (password-protected and others)`,
   },
 };
 const t = STRINGS[navigator.language?.slice(0, 2)] ?? STRINGS.en;
@@ -500,8 +478,9 @@ const pendingIndex = (pending) => tabsOf(pending.pane).filter((tab) => tab.butto
 /**
  * 여는 중인 탭을 pane에 만들고 앱이 파일을 열게(open) 한 뒤, 그 자리에 진짜 탭을 둔다. 여는 중 그 탭을 닫았으면 연 문서를
  * 바로 닫고, 이미 열린 문서면 그 탭으로 간다. 기다리는 동안 다른 탭을 보고 있었으면 새 탭은 뒤에서 열린다.
+ * 문서를 열어 보였으면 그 탭을 돌려준다.
  */
-async function openWithPendingTab(pane, entry, open, index = Infinity, view = null) {
+async function openWithPendingTab(pane, entry, open, index = Infinity) {
   // 같은 파일을 여는 중이면(두 번 누름) 그 탭을 보인다.
   const same = pendingTabs.find((other) => other.path === entry.path);
   if (same) {
@@ -528,7 +507,7 @@ async function openWithPendingTab(pane, entry, open, index = Infinity, view = nu
   const home = panes.includes(pending.pane) ? pending.pane : focused;
   // 보던 여는 중인 탭이면 그 자리에 들어선 탭(또는 이미 열린 탭)을 보이고, 아니면 뒤에서 연다. 그 사이 다른 칸으로
   // 초점을 옮겼으면 초점은 그대로 둔다.
-  const tab = existing ?? openTab(opened, view, false, home);
+  const tab = existing ?? openTab(opened, null, false, home);
   if (tab && !existing) placeTab(tab, at);
   if (!tab || !shown) return removePendingTab(pending); // 열지 못했으면(지원하지 않는 형식) openTab이 알린다
   pendingTabs.splice(pendingTabs.indexOf(pending), 1); // removePendingTab은 보던 탭으로 되돌리므로 여기서는 직접 걷는다
@@ -541,6 +520,7 @@ async function openWithPendingTab(pane, entry, open, index = Infinity, view = nu
     focused = null;
     focusPane(keep);
   }
+  return tab;
 }
 
 /**
@@ -768,7 +748,7 @@ function dropRenderer(tab) {
   viewerOf(tab)?.closeOverlay(); // 모아 두던 읽던 위치를 바로 알리게 한다(검색 막대도 닫힌다).
   // 되살린 확대를 아직 적용하기 전(그리는 중)이면 그 값을 그대로 둔다.
   if (tab.frame.src && tab.savedZoom === 1) tab.savedZoom = tab.zoom;
-  Object.assign(tab, { zoom: 1, loading: false, hasOutline: false, hasNotes: false, notesShown: false });
+  Object.assign(tab, { zoom: 1, loading: false, done: false, hasOutline: false, hasNotes: false, notesShown: false });
   const old = tab.frame;
   tab.frame = createFrame(tab);
   old.remove();
@@ -1270,10 +1250,7 @@ async function takeDocuments(event) {
 window.viewerHost = {
   report(json, source) {
     const tab = tabs.find((candidate) => candidate.frame.contentWindow === source);
-    if (!tab) {
-      folderSearch.report(json, source); // 폴더 검색이 글자를 뽑는 iframe
-      return;
-    }
+    if (!tab) return;
     const { event, ...data } = JSON.parse(json);
     switch (event) {
       case 'outline':
@@ -1303,11 +1280,8 @@ window.viewerHost = {
         // 지난번 확대 비율로 되돌린다(렌더러는 처음 크기로 연다).
         if (tab.savedZoom !== 1) viewerOf(tab)?.setZoom(tab.savedZoom);
         tab.savedZoom = 1;
-        // 폴더 검색 결과로 연 탭: 그 글을 문서 안에서 찾아 보인다(쪽은 이미 그 결과의 쪽으로 열었다).
-        if (tab.searchOnLoad !== undefined) {
-          viewerOf(tab)?.openSearch(tab.searchOnLoad);
-          tab.searchOnLoad = undefined;
-        }
+        tab.done = true;
+        findInTab(tab);
         return;
       case 'printProgress':
         if (tab.printing !== 'preparing') return;
@@ -1724,7 +1698,34 @@ function entryItem(entry) {
 }
 
 async function openEntry(entry) {
-  await openWithPendingTab(focused, entry, () => invoke('open_file', { path: entry.path }));
+  return openWithPendingTab(focused, entry, () => invoke('open_file', { path: entry.path }));
+}
+
+// ---- 폴더에서 찾기(folder-search.js): 결과를 누르면 그 문서를 열고, 다 그려지면 같은 글을 문서 안에서 찾는다.
+
+const folderSearch = createFolderSearch({
+  head: $('explorer-head'),
+  tree,
+  invoke,
+  openFound: async (file, find) => {
+    const tab = await openEntry(file);
+    if (!tab) return;
+    tab.find = find;
+    if (tab.done) findInTab(tab);
+  },
+});
+
+/** 폴더에서 찾기로 연 탭이면 그 글을 문서 안에서 찾는다. */
+function findInTab(tab) {
+  if (!tab.find) return;
+  viewerOf(tab)?.openSearch(tab.find);
+  tab.find = null;
+}
+
+async function openFolderSearch() {
+  if (!tree.dataset.path) return pickFolder();
+  showExplorer(true);
+  folderSearch.open();
 }
 
 // ---- 파일 관리: 우클릭 메뉴(F2 이름 바꾸기, Del 휴지통). Rust가 고른 폴더 밖은 막는다.
@@ -1888,55 +1889,13 @@ addEventListener('pointerdown', (e) => !menu.contains(e.target) && hideMenu(), t
 addEventListener('blur', hideMenu);
 
 async function showFolder(folder) {
-  hasFolder = !!folder;
-  folderSearch.reset();
-  if (!folder) folderSearch.close();
   $('folder-name').textContent = folder?.name ?? '';
   $('folder-name').title = folder?.path ?? '';
   $('explorer-head').hidden = !folder;
   $('no-folder').hidden = !!folder;
+  folderSearch.reset();
   tree.replaceChildren();
   if (folder) await fill(tree, folder.path);
-}
-
-// ---- 폴더 검색(folder-search.js): 고른 폴더 아래 모든 문서의 본문에서 찾는다. 결과를 누르면 그 문서를 열어 문서 안 검색으로 보인다.
-
-let hasFolder = false;
-const folderSearch = createFolderSearch({
-  invoke,
-  extensions: EXTENSIONS,
-  formatOf: (opened) => opened.contentFmt ?? formatOf(opened.name) ?? opened.textFmt ?? null,
-  onOpen: openSearchResult,
-  t,
-  fileIcon,
-  lineIcon,
-});
-$('explorer-head').after(folderSearch.panel);
-
-function openFolderSearch() {
-  if (!hasFolder) return;
-  showExplorer(true);
-  folderSearch.open();
-}
-
-/** 폴더 검색 결과를 연다: 그 쪽으로 열고 다 그리면 문서 안 검색으로 그 글을 보인다. 이미 연 탭이면 그 탭에서 바로 찾는다. */
-async function openSearchResult(doc, { query, page }) {
-  let id = null;
-  const view = page !== undefined ? { page } : null;
-  await openWithPendingTab(focused, doc, async () => {
-    const opened = await invoke('open_file', { path: doc.path });
-    id = opened.id;
-    return opened;
-  }, Infinity, view);
-  const tab = tabs.find((candidate) => candidate.id === id);
-  if (!tab) return;
-  const loaded = viewerOf(tab) && !tab.loading && tab.frame.src;
-  if (!loaded) {
-    tab.searchOnLoad = query;
-    return;
-  }
-  if (page !== undefined) viewerOf(tab).goToPage?.(page);
-  viewerOf(tab).openSearch(query);
 }
 
 async function pickFolder() {
@@ -1949,10 +1908,9 @@ async function pickFolder() {
   }
 }
 $('pick-folder').addEventListener('click', pickFolder);
-$('folder-search').addEventListener('click', () => (folderSearch.isOpen() ? folderSearch.close() : openFolderSearch()));
 $('refresh-folder').addEventListener('click', () => {
   refreshList(tree);
-  folderSearch.reset(); // 새로 생기거나 바뀐 문서도 찾게 목록을 다시 읽는다(바뀌지 않은 문서는 기억한 글자를 쓴다).
+  folderSearch.refresh();
 });
 $('pick-folder-empty').addEventListener('click', pickFolder);
 $('toggle-explorer').addEventListener('click', () => showExplorer(explorer.classList.contains('collapsed')));

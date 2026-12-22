@@ -72,24 +72,6 @@ function svgText(svg) {
     });
 }
 
-/** 쪽의 글을 글자 위치 정보(getPageTextLayout)로 만든다: 같은 문단의 글줄은 잇고 문단은 줄을 바꾼다. 얻지 못하면 null. */
-function layoutText(index) {
-  try {
-    let text = '';
-    let last = null;
-    for (const run of JSON.parse(doc.getPageTextLayout(index)).runs ?? []) {
-      if (!run.text) continue;
-      const key = `${run.secIdx}:${run.paraIdx}:${run.controlIdx ?? ''}:${(run.cellPath ?? []).map((c) => `${c.controlIndex}.${c.cellIndex}.${c.cellParaIndex}`).join('/')}`;
-      if (last !== null && key !== last) text += '\n';
-      text += run.text;
-      last = key;
-    }
-    return text || null;
-  } catch {
-    return null;
-  }
-}
-
 self.onmessage = async ({ data }) => {
   try {
     const wasm = await ready;
@@ -124,10 +106,7 @@ self.onmessage = async ({ data }) => {
       const svg = doc.renderPageSvgCompact(data.index).replace(FONT_FAMILY_LIST, 'font-family="$1"');
       self.postMessage({ type: 'printSvg', index: data.index, svg });
     } else if (data.type === 'text') {
-      // plain: 띄어쓰기가 살아 있는 쪽의 글(글자 위치 정보의 글줄을 문단마다 잇는다). 폴더 검색의 결과 줄에 쓴다.
-      // 문서 안 검색은 그려진 SVG 글자와 같은 순서여야 하므로 SVG에서 뽑는다(글자마다 따로 그려 띄어쓰기는 남지 않는다).
-      const text = (data.plain && layoutText(data.index)) || svgText(doc.renderPageSvg(data.index));
-      self.postMessage({ type: 'text', index: data.index, text });
+      self.postMessage({ type: 'text', index: data.index, text: svgText(doc.renderPageSvg(data.index)) });
     } else if (data.type === 'layout') {
       let runs = [];
       try {

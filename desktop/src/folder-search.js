@@ -1,297 +1,242 @@
-// 폴더 검색: 고른 폴더 아래(하위 폴더 포함) 모든 문서의 본문에서 글을 찾는다.
-// 글자는 탭과 같은 웹 렌더러로 뽑는다: 보이지 않는 iframe에 viewer.html을 하나씩 띄워 다 그리면 viewer.extractText()로
-// 쪽(표는 시트)마다 글자를 받는다. 그래서 탭으로 열리는 형식(HWP·PDF·워드·엑셀·파워포인트·글자 파일)은 모두 찾힌다.
-// 뽑은 글자는 앱을 끌 때까지 기억하고(파일 크기·수정 시각이 같으면 다시 쓴다), 검색어가 바뀌면 기억한 글자에서 바로 찾는다.
-// 찾는 규칙은 문서 안 검색(web/src/search.js)과 같다: 공백을 빼고 대소문자를 가리지 않는다.
+// 폴더에서 찾기: 사이드바에서 고른 폴더 아래 모든 문서의 본문을 한 번에 찾는다(Ctrl+Shift+F).
+// 파일 목록은 Rust가 만들고(scan_folder), 본문은 문서 없이 숨겨 둔 viewer.html이 뽑아 찾는다(web/src/folder-search.js).
+// 이미 뽑은 본문은 그 창이 들고 있어 검색어를 바꾸면 바로 찾는다. 판을 닫고 KEEP_MS가 지나면 창을 버려 메모리를 돌려준다.
+import { EXTENSIONS, formatOf } from './formats.js';
+import { fileIcon, lineIcon } from './icons.js';
 
-/** 문서 하나를 다 그리기를 기다리는 시간. 넘으면 그 문서는 건너뛴다. */
-const EXTRACT_TIMEOUT_MS = 60_000;
-/** 문서마다 보이는 결과 줄 수(나머지는 개수만) */
-const SNIPPETS_PER_DOC = 3;
-/** 결과 줄에서 찾은 글 앞뒤로 보이는 글자 수 */
-const CONTEXT_BEFORE = 16;
-const CONTEXT_AFTER = 60;
-/** 그림은 글자가 없어 훑지 않는다. */
-const SKIP_FORMATS = new Set(['image']);
+const STRINGS = {
+  ko: {
+    title: '폴더에서 찾기 (Ctrl+Shift+F)',
+    placeholder: '폴더 전체에서 찾기',
+    close: '찾기 닫기',
+    reading: (done, total) => `찾는 중… ${done} / ${total}개 문서`,
+    listing: '문서 목록을 만드는 중…',
+    found: (hits, files) => `문서 ${files}개에서 ${hits}건`,
+    none: '찾은 문서가 없습니다.',
+    more: (limit) => `결과가 많아 앞 ${limit}개 문서만 보입니다.`,
+    truncated: (limit) => `문서가 많아 앞 ${limit}개에서만 찾았습니다.`,
+    locked: (n) => `암호가 걸린 문서 ${n}개는 찾지 못했습니다.`,
+    failed: (n) => `읽지 못한 문서 ${n}개는 뺐습니다.`,
+    online: (n) => `내려받지 않은 클라우드 파일 ${n}개는 뺐습니다.`,
+    error: '폴더에서 찾지 못했습니다.',
+    page: (n) => `${n}쪽`,
+    rest: (n) => `${n}건 더`,
+  },
+  en: {
+    title: 'Find in folder (Ctrl+Shift+F)',
+    placeholder: 'Find in the whole folder',
+    close: 'Close folder search',
+    reading: (done, total) => `Searching… ${done} / ${total} documents`,
+    listing: 'Listing documents…',
+    found: (hits, files) => `${hits} results in ${files} documents`,
+    none: 'No documents found.',
+    more: (limit) => `Only the first ${limit} documents are shown.`,
+    truncated: (limit) => `Only the first ${limit} documents were searched.`,
+    locked: (n) => `${n} password-protected documents weren't searched.`,
+    failed: (n) => `${n} documents couldn't be read.`,
+    online: (n) => `${n} online-only cloud files were skipped.`,
+    error: "Couldn't search the folder.",
+    page: (n) => `p. ${n}`,
+    rest: (n) => `${n} more`,
+  },
+};
 
-/** 찾을 때 건너뛰는 글자(web/src/search.js의 skipsChar와 같다): 제어 문자, 모든 공백, 폭 없는 공백 */
-const SKIPPED = /[\u0000-\u0020\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]/;
-
-/** 글을 찾는 모양으로(공백을 빼고 소문자로) 바꾸고, 바꾼 글의 글자마다 원문 위치를 함께 준다. */
-export function normalizeWithMap(text) {
-  let norm = '';
-  const map = [];
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (SKIPPED.test(ch)) continue;
-    const lower = ch.toLowerCase();
-    norm += lower.length === 1 ? lower : ch;
-    map.push(i);
-  }
-  return { norm, map };
-}
-
-export const normalize = (text) => normalizeWithMap(text).norm;
-
-/**
- * 뽑은 글자 묶음(units)에서 query(normalize한 글)를 찾는다.
- * @returns {{ count: number, snippets: Array<{ page?: number, label?: string, before: string, match: string, after: string }> }}
- */
-export function findInUnits(units, query, limit = SNIPPETS_PER_DOC) {
-  let count = 0;
-  const snippets = [];
-  if (!query) return { count, snippets };
-  for (const unit of units) {
-    unit.index ??= normalizeWithMap(unit.text);
-    const { norm, map } = unit.index;
-    for (let at = norm.indexOf(query); at >= 0; at = norm.indexOf(query, at + query.length)) {
-      count++;
-      if (snippets.length >= limit) continue;
-      const start = map[at];
-      const end = map[at + query.length - 1] + 1;
-      const squash = (s) => s.replace(/\s+/g, ' ');
-      let before = squash(unit.text.slice(Math.max(0, start - CONTEXT_BEFORE * 2), start)).trimStart();
-      if (before.length > CONTEXT_BEFORE) before = `…${before.slice(-CONTEXT_BEFORE)}`;
-      let after = squash(unit.text.slice(end, end + CONTEXT_AFTER * 2)).trimEnd();
-      if (after.length > CONTEXT_AFTER) after = `${after.slice(0, CONTEXT_AFTER)}…`;
-      snippets.push({ page: unit.page, label: unit.label, before, match: squash(unit.text.slice(start, end)), after });
-    }
-  }
-  return { count, snippets };
-}
+/** 그림은 본문이 없다. */
+const SEARCHED = EXTENSIONS.filter((ext) => formatOf(`x.${ext}`) !== 'image');
+/** 이만큼의 문서에서 찾으면 멈춘다. */
+const MAX_FILES = 500;
+/** 입력을 멈추고 이만큼(ms) 뒤에 찾는다. 한 글자는 결과가 너무 많아 Enter를 눌러야 찾는다. */
+const TYPE_DELAY_MS = 400;
+const KEEP_MS = 5 * 60 * 1000;
 
 /**
  * @param {object} options
- * @param {(cmd: string, args?: object) => Promise<any>} options.invoke Tauri invoke
- * @param {string[]} options.extensions 훑을 확장자
- * @param {(opened: object) => string | null} options.formatOf 연 문서의 렌더러 형식
- * @param {(doc: object, hit: { query: string, page?: number }) => void} options.onOpen 결과를 눌렀을 때
- * @param {object} options.t 화면 글
- * @param {(fmt: string) => Element} options.fileIcon
- * @param {(name: string) => Element} options.lineIcon
+ * @param {HTMLElement} options.head 사이드바 머리(찾기 단추를 넣을 곳)
+ * @param {HTMLElement} options.tree 폴더 나무(찾는 동안 이 자리에 결과를 보인다)
+ * @param {(command: string, args?: object) => Promise<any>} options.invoke
+ * @param {(file: { name: string, path: string }, find: { query: string, page?: number }) => void} options.openFound 결과를 눌렀다
  */
-export function createFolderSearch({ invoke, extensions, formatOf, onOpen, t, fileIcon, lineIcon }) {
-  const panel = document.createElement('div');
-  panel.className = 'folder-search';
-  panel.hidden = true;
-  panel.innerHTML =
-    '<div class="folder-search-box"><input type="search" autocomplete="off" spellcheck="false"><button type="button" class="icon-button small folder-search-close"></button></div>' +
-    '<div class="folder-search-status" role="status" aria-live="polite"></div>' +
-    '<ul class="folder-search-results" role="list"></ul>';
-  const input = panel.querySelector('input');
-  input.placeholder = t.folderSearchPlaceholder;
-  input.setAttribute('aria-label', t.folderSearchPlaceholder);
-  const closeButton = panel.querySelector('.folder-search-close');
-  closeButton.append(lineIcon('close'));
-  closeButton.title = t.folderSearchClose;
-  closeButton.setAttribute('aria-label', t.folderSearchClose);
-  const status = panel.querySelector('.folder-search-status');
-  const results = panel.querySelector('.folder-search-results');
+export function createFolderSearch({ head, tree, invoke, openFound }) {
+  const t = STRINGS[navigator.language?.slice(0, 2)] ?? STRINGS.en;
+  const button = Object.assign(document.createElement('button'), { type: 'button', id: 'find-in-folder', className: 'icon-button small', title: t.title });
+  button.setAttribute('aria-label', t.title);
+  button.setAttribute('aria-pressed', 'false');
+  button.append(lineIcon('search'));
+  head.querySelector('button').before(button);
 
-  // 글자를 뽑을 보이지 않는 자리. 렌더러가 화면 폭을 재므로 크기는 두되 화면 밖에 둔다.
-  const stage = document.createElement('div');
-  stage.className = 'folder-search-stage';
-  stage.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(stage);
+  const panel = Object.assign(document.createElement('div'), { className: 'find-panel', hidden: true });
+  panel.setAttribute('role', 'search');
+  const input = Object.assign(document.createElement('input'), { type: 'search', className: 'find-input', placeholder: t.placeholder, autocomplete: 'off', spellcheck: false });
+  input.setAttribute('aria-label', t.placeholder);
+  const status = Object.assign(document.createElement('div'), { className: 'find-status' });
+  status.setAttribute('role', 'status');
+  const results = Object.assign(document.createElement('ul'), { className: 'find-results' });
+  panel.append(input, status, results);
+  tree.before(panel);
 
-  /** 경로 → { size, modified, units | null(뽑지 못함) } */
-  const cache = new Map();
-  /** 지금 폴더의 문서 목록(훑는 순서) */
-  let docs = [];
-  let indexing = null; // 훑는 중인 작업의 Promise
-  let folderToken = 0; // 폴더가 바뀌면 앞선 훑기를 버린다.
-  let indexed = 0;
-  let failed = 0;
-  let query = '';
-  let timer = null;
-  /** 지금 글자를 뽑는 문서의 iframe 창과 알림을 받을 함수 */
-  let extracting = null;
+  /** 본문을 뽑는 숨은 창: Promise<window> */
+  let host = null;
+  /** 이번에 훑은 파일 목록: Promise<{ files, truncated, onlineOnly }> */
+  let scan = null;
+  let running = null;
+  let typing = null;
+  let dropping = null;
+
+  function openHost() {
+    host ??= new Promise((resolve) => {
+      const frame = document.createElement('iframe');
+      frame.id = 'find-host';
+      frame.hidden = true;
+      frame.sandbox = 'allow-scripts allow-same-origin';
+      frame.addEventListener('load', () => resolve(frame.contentWindow), { once: true });
+      frame.src = 'viewer/viewer.html';
+      document.body.appendChild(frame);
+    });
+    return host;
+  }
+
+  /** 훑은 목록과 숨은 창을 버린다. */
+  function drop() {
+    stop();
+    document.getElementById('find-host')?.remove();
+    host = null;
+    if (scan) invoke('end_scan');
+    scan = null;
+  }
+
+  function stop() {
+    clearTimeout(typing);
+    running?.abort();
+    running = null;
+  }
 
   function open() {
-    panel.hidden = false;
-    panel.parentElement?.classList.add('folder-searching');
+    clearTimeout(dropping);
+    show(true);
     input.focus();
     input.select();
-    if (!indexing) indexing = indexFolder();
   }
 
   function close() {
-    panel.hidden = true;
-    panel.parentElement?.classList.remove('folder-searching');
+    if (panel.hidden) return;
+    stop();
+    show(false);
+    dropping = setTimeout(drop, KEEP_MS);
   }
 
-  const isOpen = () => !panel.hidden;
-
-  /** 폴더가 바뀌었다: 목록을 다시 읽는다(기억한 글자는 경로로 찾으므로 그대로 둔다). */
-  function reset() {
-    folderToken++;
-    indexing = null;
-    docs = [];
-    indexed = failed = 0;
-    if (isOpen()) indexing = indexFolder();
-    else render();
+  function show(visible) {
+    panel.hidden = !visible;
+    tree.hidden = visible;
+    button.setAttribute('aria-pressed', String(visible));
   }
 
-  async function indexFolder() {
-    const token = folderToken;
-    try {
-      docs = (await invoke('list_documents', { extensions })).filter((doc) => !SKIP_FORMATS.has(formatOf({ name: doc.name })));
-    } catch {
-      docs = [];
-    }
-    if (token !== folderToken) return;
-    indexed = failed = 0;
-    render();
-    for (const doc of docs) {
-      if (token !== folderToken) return;
-      const known = cache.get(doc.path);
-      if (!known || known.size !== doc.size || known.modified !== doc.modified) {
-        const units = await extract(doc).catch(() => null);
-        if (token !== folderToken) return;
-        cache.set(doc.path, { size: doc.size, modified: doc.modified, units });
-      }
-      if (!cache.get(doc.path).units) failed++;
-      indexed++;
-      // 결과는 문서마다 바로 늘린다(앞 문서를 다 읽기 전에도 찾은 것부터 보인다).
-      if (query) renderDoc(doc);
-      renderStatus();
-    }
-  }
-
-  /** 문서 하나를 보이지 않는 iframe에 띄워 글자를 받는다. 암호 문서·여는 데 실패한 문서·너무 오래 걸리는 문서는 null. */
-  async function extract(doc) {
-    const opened = await invoke('open_for_search', { path: doc.path });
-    const fmt = formatOf(opened);
-    try {
-      if (!fmt || SKIP_FORMATS.has(fmt)) return [];
-      const frame = document.createElement('iframe');
-      frame.sandbox = 'allow-scripts allow-same-origin';
-      frame.tabIndex = -1;
-      const params = new URLSearchParams({ fmt, src: opened.src, name: opened.name, mode: 'scroll', fit: 'width', page: 0, scroll: 0 });
-      const done = new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error('timeout')), EXTRACT_TIMEOUT_MS);
-        extracting = {
-          frame,
-          report(event) {
-            if (event === 'done') resolve();
-            else if (event === 'error' || event === 'needsPassword') reject(new Error(event));
-            else return;
-            clearTimeout(timeout);
-          },
-        };
-      });
-      frame.src = `viewer/viewer.html?${params}`;
-      stage.appendChild(frame);
-      try {
-        await done;
-        return await frame.contentWindow.viewer.extractText();
-      } finally {
-        extracting = null;
-        frame.remove();
-      }
-    } finally {
-      invoke('close_for_search', { id: opened.id });
-    }
-  }
-
-  /** 렌더러 알림(셸의 viewerHost.report가 탭이 아닌 창의 알림을 넘긴다). 글자를 뽑는 iframe의 것이면 true. */
-  function report(json, source) {
-    if (!extracting || extracting.frame.contentWindow !== source) return false;
-    extracting.report(JSON.parse(json).event);
-    return true;
-  }
-
-  function run() {
-    query = normalize(input.value);
-    render();
-  }
-
-  function render() {
+  async function run() {
+    stop();
+    const query = input.value.trim();
     results.replaceChildren();
-    if (query) for (const doc of docs) if (cache.has(doc.path)) renderDoc(doc);
-    renderStatus();
+    delete results.dataset.query;
+    status.textContent = '';
+    if (!query) return;
+    const job = (running = new AbortController());
+    const { signal } = job;
+    let hits = 0;
+    let files = 0;
+    try {
+      status.textContent = t.listing;
+      scan ??= invoke('scan_folder', { extensions: SEARCHED });
+      const [list, win] = await Promise.all([scan, openHost()]);
+      if (signal.aborted) return;
+      const skipped = await win.viewer.searchFiles(
+        list.files.map((file) => ({ ...file, fmt: formatOf(file.name) })),
+        query,
+        {
+          signal,
+          onFound: (file, found) => {
+            hits += found.count;
+            files++;
+            results.append(resultItem(file, found, query));
+            if (files === MAX_FILES) job.abort();
+          },
+          onProgress: (done, total) => (status.textContent = t.reading(done, total)),
+        },
+      );
+      if (running !== job) return;
+      results.dataset.query = query; // 이 글로 다 찾았다
+      const notes = [
+        files ? t.found(hits, files) : t.none,
+        files === MAX_FILES && t.more(MAX_FILES),
+        list.truncated && t.truncated(list.files.length),
+        skipped.locked && t.locked(skipped.locked),
+        skipped.failed && t.failed(skipped.failed),
+        list.onlineOnly && t.online(list.onlineOnly),
+      ].filter(Boolean);
+      status.replaceChildren(...notes.map((note) => Object.assign(document.createElement('div'), { textContent: note })));
+    } catch {
+      if (running !== job) return;
+      scan = null; // 다음에 목록부터 다시 만든다
+      status.textContent = t.error;
+    }
   }
 
-  /** 문서 하나의 결과를 목록에 (다시) 단다. 훑는 순서를 지킨다. */
-  function renderDoc(doc) {
-    results.querySelector(`[data-path="${CSS.escape(doc.path)}"]`)?.remove();
-    const units = cache.get(doc.path)?.units;
-    if (!units) return;
-    const found = findInUnits(units, query);
-    if (!found.count) return;
+  function resultItem(file, { count, snippets }, query) {
     const item = document.createElement('li');
-    item.className = 'folder-search-doc';
-    item.dataset.path = doc.path;
-    item.dataset.order = String(docs.indexOf(doc));
-    item.found = found.count;
-    const head = document.createElement('button');
-    head.type = 'button';
-    head.className = 'folder-search-file';
-    head.title = doc.folder ? `${doc.folder}/${doc.name}` : doc.name;
-    const name = Object.assign(document.createElement('span'), { className: 'folder-search-name', textContent: doc.name });
-    const count = Object.assign(document.createElement('span'), { className: 'folder-search-count', textContent: String(found.count) });
-    head.append(fileIcon(formatOf({ name: doc.name }) ?? 'txt'), name, count);
-    if (doc.folder) head.append(Object.assign(document.createElement('span'), { className: 'folder-search-folder', textContent: doc.folder }));
-    head.addEventListener('click', () => onOpen(doc, { query: input.value, page: found.snippets[0]?.page }));
-    item.appendChild(head);
-    for (const snippet of found.snippets) {
-      const line = document.createElement('button');
-      line.type = 'button';
-      line.className = 'folder-search-line';
-      const where = snippet.page !== undefined ? t.folderSearchPage(snippet.page + 1) : snippet.label ?? '';
-      if (where) line.append(Object.assign(document.createElement('span'), { className: 'folder-search-where', textContent: where }));
-      const text = document.createElement('span');
-      text.className = 'folder-search-text';
-      text.append(snippet.before, Object.assign(document.createElement('mark'), { textContent: snippet.match }), snippet.after);
-      line.appendChild(text);
-      line.addEventListener('click', () => onOpen(doc, { query: input.value, page: snippet.page }));
-      item.appendChild(line);
+    const row = Object.assign(document.createElement('button'), { type: 'button', className: 'tree-row find-file', title: file.path });
+    row.append(
+      fileIcon(formatOf(file.name)),
+      Object.assign(document.createElement('span'), { className: 'tree-name', textContent: file.name }),
+      Object.assign(document.createElement('span'), { className: 'find-folder', textContent: file.folder }),
+      Object.assign(document.createElement('span'), { className: 'find-count', textContent: String(count) }),
+    );
+    row.addEventListener('click', () => openFound(file, { query, page: snippets[0].page }));
+    item.append(row);
+    for (const { page, before, match, after } of snippets) {
+      const line = Object.assign(document.createElement('button'), { type: 'button', className: 'find-snippet' });
+      if (page !== undefined) line.append(Object.assign(document.createElement('span'), { className: 'find-page', textContent: t.page(page + 1) }));
+      line.append(before, Object.assign(document.createElement('mark'), { textContent: match }), after);
+      line.addEventListener('click', () => openFound(file, { query, page }));
+      item.append(line);
     }
-    if (found.count > found.snippets.length) {
-      item.appendChild(Object.assign(document.createElement('div'), { className: 'folder-search-more', textContent: t.folderSearchMore(found.count - found.snippets.length) }));
-    }
-    const next = [...results.children].find((other) => Number(other.dataset.order) > Number(item.dataset.order));
-    results.insertBefore(item, next ?? null);
+    if (count > snippets.length) item.append(Object.assign(document.createElement('div'), { className: 'find-rest', textContent: t.rest(count - snippets.length) }));
+    return item;
   }
 
-  function renderStatus() {
-    const total = docs.length;
-    const scanning = indexed < total || !indexing;
-    const parts = [];
-    if (query) {
-      const files = results.children.length;
-      const hits = [...results.children].reduce((sum, item) => sum + item.found, 0);
-      parts.push(files ? t.folderSearchFound(files, hits) : scanning ? '' : t.folderSearchNone);
-    }
-    if (scanning && total) parts.push(t.folderSearchReading(indexed, total));
-    else if (!query && total) parts.push(t.folderSearchReady(total));
-    else if (!total && indexing) parts.push(t.folderSearchEmpty);
-    if (!scanning && failed) parts.push(t.folderSearchFailed(failed));
-    status.textContent = parts.filter(Boolean).join(' · ');
-  }
-
+  button.addEventListener('click', () => (panel.hidden ? open() : close()));
   input.addEventListener('input', () => {
-    clearTimeout(timer);
-    timer = setTimeout(run, 250);
+    stop();
+    if (input.value.trim().length !== 1) typing = setTimeout(run, TYPE_DELAY_MS);
   });
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      clearTimeout(timer);
-      run();
-      results.querySelector('button')?.focus();
-    } else if (e.key === 'Escape') close();
+    if (e.key === 'Enter' && !e.isComposing) run();
+    else if (e.key === 'Escape') close();
     else return;
     e.preventDefault();
-    e.stopPropagation();
+    e.stopPropagation(); // 셸의 Esc(문서 안 찾기 닫기)로 가지 않게
   });
-  closeButton.addEventListener('click', close);
-  results.addEventListener('keydown', (e) => {
+
+  // 위·아래 키로 결과 사이를 옮긴다. 찾을 글 칸에서 아래 키면 첫 결과로 간다.
+  panel.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const buttons = [...results.querySelectorAll('button')];
-    const at = buttons.indexOf(document.activeElement);
-    buttons[Math.max(0, Math.min(buttons.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+    const stops = [input, ...results.querySelectorAll('button')];
+    stops[stops.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus();
     e.preventDefault();
   });
 
-  return { panel, open, close, isOpen, reset, report };
+  return {
+    open,
+    /** 폴더를 새로 고쳤으면 목록부터 다시 만들어 찾는다. */
+    refresh() {
+      if (panel.hidden) return;
+      scan = null;
+      run();
+    },
+    /** 다른 폴더를 열었다. */
+    reset() {
+      clearTimeout(dropping);
+      show(false);
+      drop();
+      input.value = '';
+      results.replaceChildren();
+      status.textContent = '';
+    },
+  };
 }

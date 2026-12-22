@@ -4,7 +4,6 @@
 //   sheet { index }            → sheet { index, ...시트 내용 }
 //   rows { index(요청 번호), sheet, block } → rows { index, sheet, block: 행 묶음, styles }
 //   search { index(요청 번호), sheet, query(소문자) } → found { index, hits: [시트, 행, 열]을 이어 붙인 Int32Array }
-//   text { index(요청 번호) } → text { index, sheets: [{ sheet, text }] } (폴더 검색: 숨기지 않은 시트마다 칸 글자, 행마다 한 줄)
 // 시트 내용 = { meta(배치 정보·그림 자리), blocks(처음 화면의 행 묶음), styles(새 서식 CSS), baseCss, media(그림 바이트) }
 import { BLOCK_ROWS } from '../spreadsheet/sheet-store.js';
 import { openWorkbook } from '../spreadsheet/workbook.js';
@@ -63,40 +62,6 @@ async function search(current, query) {
   return Int32Array.from(hits);
 }
 
-/** 폴더 검색이 모으는 글자 수 상한(문서 하나). 화면의 MAX_EXTRACT_CHARS와 같다. */
-const MAX_TEXT_CHARS = 2_000_000;
-
-/** 숨기지 않은 시트마다 모든 칸의 표시 문자열(서식 적용 후). 칸은 탭으로, 행은 줄바꿈으로 잇는다. 검색과 같이 캐시에 넣지 않는다. */
-async function allText() {
-  const sheets = [];
-  let total = 0;
-  for (let sheet = 0; sheet < book.sheets.length && total < MAX_TEXT_CHARS; sheet++) {
-    if (book.sheets[sheet].hidden || book.sheets[sheet].kind !== 'sheet') continue;
-    let model;
-    try {
-      model = await book.load(sheet, { drawing: false });
-    } catch {
-      continue;
-    }
-    if (model.kind !== 'sheet') continue;
-    const lines = [];
-    const blocks = Math.ceil(model.rowCount / BLOCK_ROWS);
-    for (let b = 0; b < blocks && total < MAX_TEXT_CHARS; b++) {
-      const block = model.block(b);
-      for (let r = 0; r < block.count; r++) {
-        const cells = [];
-        for (let i = block.offsets[r]; i < block.offsets[r + 1]; i++) if (block.texts[i]) cells.push(block.texts[i]);
-        if (!cells.length) continue;
-        const line = cells.join('\t');
-        lines.push(line);
-        total += line.length + 1;
-      }
-    }
-    sheets.push({ sheet, text: lines.join('\n') });
-  }
-  return sheets;
-}
-
 function blockPayload(model, index) {
   const block = model.block(index);
   return { block, styles: book.styles.take(model.usedXfs(block)), transfer: [block.offsets.buffer, block.cols.buffer, block.xfs.buffer, block.kinds.buffer] };
@@ -138,8 +103,6 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ type: 'sheet', index: data.index, ...payload }, transfer);
     } else if (data.type === 'search') {
       self.postMessage({ type: 'found', index: data.index, hits: await search(data.sheet, data.query) });
-    } else if (data.type === 'text') {
-      self.postMessage({ type: 'text', index: data.index, sheets: await allText() });
     } else if (data.type === 'rows') {
       try {
         const model = await loadSheet(data.sheet);

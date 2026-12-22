@@ -46,19 +46,18 @@ export function createSearch({ container, viewer, textOf, provider }) {
 
   const supported = typeof CSS !== 'undefined' && 'highlights' in CSS;
 
-  /** text를 주면 그 글로 바로 찾는다(폴더 검색 결과). 쪽 있는 문서는 지금 쪽부터 가장 가까운 결과로 간다. */
-  function open(text) {
+  /** text를 주면 그 글을 바로 찾는다. page(0부터)도 주면 그 쪽부터 첫 결과를 고른다. */
+  function open(text, page) {
     if (!bar.isConnected) document.body.appendChild(bar);
     bar.hidden = false;
     document.body.classList.add('searching');
+    if (text !== undefined) input.value = text;
     input.focus();
-    if (text !== undefined) {
-      clearTimeout(timer);
-      input.value = text;
-      run();
-    }
     input.select();
     dispatchEvent(new Event('viewerinputopen'));
+    if (text === undefined) return;
+    clearTimeout(timer);
+    run(page);
   }
 
   function close() {
@@ -76,7 +75,8 @@ export function createSearch({ container, viewer, textOf, provider }) {
     CSS.highlights.delete('search-current');
   }
 
-  async function run() {
+  /** 처음 고를 결과는 startPage(없으면 지금 보는 쪽)부터 가장 가까운 것이다. */
+  async function run(startPage) {
     const token = ++generation;
     scanning = false;
     query = normalize(input.value);
@@ -115,8 +115,9 @@ export function createSearch({ container, viewer, textOf, provider }) {
         for (let nth = 0, at = text.indexOf(query); at >= 0 && hits.length < MAX_HITS; nth++, at = text.indexOf(query, at + query.length)) hits.push({ page, nth });
         if (hits.length >= MAX_HITS) break;
         // 앞쪽에서 찾았으면 다 세기 전에 먼저 보여 준다.
-        if (current < 0 && hits.length && hits.at(-1).page >= paged.current) {
-          current = hits.findIndex((hit) => hit.page >= paged.current);
+        const from = startPage ?? paged.current;
+        if (current < 0 && hits.length && hits.at(-1).page >= from) {
+          current = hits.findIndex((hit) => hit.page >= from);
           await show();
           if (token !== generation) return;
         }
@@ -197,7 +198,7 @@ export function createSearch({ container, viewer, textOf, provider }) {
 
   input.addEventListener('input', () => {
     clearTimeout(timer);
-    timer = setTimeout(run, 300);
+    timer = setTimeout(() => run(), 300);
   });
   input.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return;

@@ -22,7 +22,7 @@ Website: https://jwgung.github.io/doc-viewer/
 
 - **Formats:** PDF, HWP/HWPX, DOC/DOCX, XLS/XLSX/CSV, PPT/PPTX, Markdown, plain text and images. Files with the wrong extension are detected by content.
 - **Folders and tabs:** open a folder in the sidebar and keep several documents open in tabs. Rename or delete files from the sidebar.
-- **Find in folder:** search the text of every document in the open folder and its subfolders (HWP, PDF, Word, Excel, PowerPoint, text). Click a result to open the document at that spot.
+- **Find in folder:** search the text of every document in the folder (PDF, HWP, Word, Excel, PowerPoint, text) at once; click a result to open it there.
 - **Split view:** drag a tab or a file to the edge of a document to split the window, up to four panes.
 - **Session restore:** open tabs, page, zoom and split layout come back when you restart. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> reopens a closed tab. A tab can be duplicated to view two parts of one document.
 - **Video in slides:** video and audio embedded in PPTX files play on the slide.

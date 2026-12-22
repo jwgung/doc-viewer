@@ -398,6 +398,117 @@ body.resizing iframe {
   margin-inline: 1px;
 }
 
+/* ---- 폴더에서 찾기(folder-search.js) */
+
+.find-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.find-input {
+  box-sizing: border-box;
+  flex: none;
+  height: 30px;
+  margin: 2px 8px 0;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.find-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.find-status {
+  flex: none;
+  min-height: 1.4em;
+  padding: 6px 12px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.find-results {
+  flex: 1;
+  margin: 0;
+  padding: 0 6px 8px;
+  overflow: auto;
+  overscroll-behavior: none;
+  list-style: none;
+}
+
+.find-file {
+  padding: 0 6px;
+}
+
+.find-file .tree-name {
+  flex: 0 1 auto;
+}
+
+/* 파일 이름이 먼저 보이도록 폴더 이름부터 줄인다. */
+.find-folder {
+  flex: 1 1000 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.find-count {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--pressed);
+  color: var(--text-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.find-snippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  width: 100%;
+  padding: 3px 6px 3px 30px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-2);
+  font-size: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.find-snippet:hover {
+  background: var(--hover);
+}
+
+.find-snippet mark {
+  border-radius: 2px;
+  background: rgb(255 213 0 / 45%);
+  color: var(--text);
+}
+
+.find-rest {
+  padding: 1px 6px 4px 30px;
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.find-page {
+  margin-right: 6px;
+  color: var(--accent);
+}
+
 /* ---- 우클릭 메뉴 */
 
 .menu {
@@ -806,174 +917,4 @@ iframe {
 
 #toast.shown {
   opacity: 1;
-}
-
-/* ---- 폴더 검색(folder-search.js): 열면 탐색기 나무 자리에 검색 칸과 결과가 들어선다. */
-
-#explorer.folder-searching > .tree,
-#explorer.folder-searching > .explorer-empty {
-  display: none;
-}
-
-.folder-search {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.folder-search[hidden] {
-  display: none;
-}
-
-.folder-search-box {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin: 0 6px 4px;
-}
-
-.folder-search-box input {
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  outline: none;
-}
-
-.folder-search-box input:focus {
-  border-color: var(--accent);
-}
-
-.folder-search-status {
-  min-height: 18px;
-  padding: 0 12px 4px;
-  color: var(--text-2);
-  font-size: 12px;
-}
-
-.folder-search-results {
-  flex: 1;
-  margin: 0;
-  padding: 0 6px 8px;
-  overflow: auto;
-  overscroll-behavior: none;
-  list-style: none;
-}
-
-.folder-search-doc + .folder-search-doc {
-  margin-top: 4px;
-}
-
-.folder-search-file,
-.folder-search-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.folder-search-file {
-  flex-wrap: wrap;
-  min-height: 26px;
-  padding: 2px 6px 2px 4px;
-}
-
-.folder-search-file:hover,
-.folder-search-line:hover,
-.folder-search-file:focus-visible,
-.folder-search-line:focus-visible {
-  background: var(--hover);
-  outline: none;
-}
-
-.folder-search-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.folder-search-count {
-  padding: 0 6px;
-  border-radius: 9px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.folder-search-folder {
-  flex-basis: 100%;
-  overflow: hidden;
-  padding-left: 24px;
-  color: var(--text-2);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.folder-search-line {
-  align-items: baseline;
-  padding: 3px 6px 3px 26px;
-  font-size: 12px;
-}
-
-.folder-search-where {
-  flex: none;
-  color: var(--text-2);
-  font-size: 11px;
-}
-
-.folder-search-text {
-  display: -webkit-box;
-  min-width: 0;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.folder-search-text mark {
-  border-radius: 2px;
-  background: #ffd54f;
-  color: #1f1f23;
-}
-
-.folder-search-more {
-  padding: 1px 6px 3px 26px;
-  color: var(--text-2);
-  font-size: 11px;
-}
-
-/* 글자를 뽑는 iframe 자리: 렌더러가 폭을 재도록 크기는 두고 화면 밖에 둔다. */
-.folder-search-stage {
-  position: fixed;
-  top: 0;
-  left: -20000px;
-  width: 900px;
-  height: 700px;
-  overflow: hidden;
-  pointer-events: none;
-  visibility: hidden;
-}
-
-.folder-search-stage iframe {
-  width: 900px;
-  height: 700px;
-  border: 0;
 }
