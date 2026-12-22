@@ -277,7 +277,8 @@ function scanQuoted(src, start, escapes = true) {
 const JSON_NUMBER = /-?(?:\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)/y;
 const JSON_WORD = /[A-Za-z_$][\w$]*/y;
 
-function tokenizeJson(src) {
+/** 테스트(web/tests/json-loose-text.mjs)가 직접 부른다. */
+export function tokenizeJson(src) {
   const out = [];
   const n = src.length;
   let depth = 0;
@@ -298,16 +299,25 @@ function tokenizeJson(src) {
     while (j < n && isSpace(src.charCodeAt(j))) j++;
     return j;
   };
+  // 잘못된 JSON(따옴표 없는 글, 작은따옴표 글자)에서 낱말 사이 공백이 사라지지 않게, 건너뛴 공백 뒤에 낱말이 이어지면
+  // 공백 하나를 되살린다. 구두점(, : { } [ ]) 앞뒤 공백은 다시 들여쓰므로 버린다.
+  let spaced = false;
+  const STRUCTURAL = ',:{}[]';
   let i = 0;
   while (i < n) {
     const c = src[i];
     if (isSpace(src.charCodeAt(i))) {
+      spaced = true;
       i++;
       continue;
     }
     // 최상위에 값이 여럿(JSON Lines 등)이면 값마다 새 줄에
     if (depth === 0 && !lineEmpty && out.length && c !== ',' && c !== ':' && c !== '}' && c !== ']') newline();
-    if (c === '"') {
+    else if (spaced && !lineEmpty && !STRUCTURAL.includes(c) && !/[\s,:{}[\]]$/.test(out.at(-1)?.[1] ?? ',')) out.push(['', ' ']);
+    // 작은따옴표는 값이 시작하는 자리에서만 글자로 본다(don't 같은 낱말 속 따옴표가 줄 끝까지 삼키지 않게).
+    const atValueStart = spaced || lineEmpty || /[\s,:{}[\]]$/.test(out.at(-1)?.[1] ?? ',');
+    spaced = false;
+    if (c === '"' || (c === "'" && atValueStart)) {
       const end = scanQuoted(src, i);
       emit(src[nextNonSpace(end)] === ':' ? 'key' : 'str', src.slice(i, end));
       i = end;
