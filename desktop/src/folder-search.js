@@ -62,7 +62,7 @@ export function createFolderSearch({ head, tree, invoke, openFound }) {
   button.setAttribute('aria-label', t.title);
   button.setAttribute('aria-pressed', 'false');
   button.append(lineIcon('search'));
-  head.querySelector('button').before(button);
+  head.querySelector('.icon-button').before(button);
 
   const panel = Object.assign(document.createElement('div'), { className: 'find-panel', hidden: true });
   panel.setAttribute('role', 'search');
