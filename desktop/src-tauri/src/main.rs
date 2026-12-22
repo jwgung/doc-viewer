@@ -5,6 +5,7 @@
 
 mod assoc;
 mod detect;
+mod recent;
 mod update;
 
 use std::{
@@ -152,7 +153,14 @@ fn deliver_later(app: &AppHandle, paths: Vec<PathBuf>, at: Option<DropAt>) {
 /// 셸 밖에서 들어온 문서를 셸에 넘긴다: 쌓아 두고 알린다(셸이 아직 뜨는 중이면 뜬 뒤 take_documents로 가져간다).
 /// at은 창에 끌어다 놓은 자리(실행 인자·두 번째 실행이면 None: 초점 칸에 연다).
 fn deliver(app: &AppHandle, paths: impl IntoIterator<Item = PathBuf>, at: Option<DropAt>) {
-    let opened: Vec<Opened> = paths.into_iter().filter(|p| p.is_file()).map(|p| register(app, p)).collect();
+    let opened: Vec<Opened> = paths
+        .into_iter()
+        .filter(|p| p.is_file())
+        .map(|p| {
+            recent::remember(app, &p);
+            register(app, p)
+        })
+        .collect();
     if opened.is_empty() {
         return;
     }
@@ -497,10 +505,17 @@ fn invalid_name(name: &str) -> bool {
     name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
 }
 
+/// from을 to로 옮겼을 때 path의 새 경로. path가 from이거나 그 안에 있을 때만 준다.
+/// from 자신이면 남는 부분이 비는데, join("")은 끝에 구분자를 붙여 파일을 열 수 없는 경로가 되므로 따로 다룬다.
+fn moved(path: &Path, from: &Path, to: &Path) -> Option<PathBuf> {
+    let rest = path.strip_prefix(from).ok()?;
+    Some(if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) })
+}
+
 /// 탐색기 항목 이름 바꾸기(같은 폴더 안). 그 파일(폴더면 그 안)을 연 탭은 새 경로를 따라간다.
 /// 바로가기는 링크 자체의 이름만 바뀌고, 링크로 연 탭(가리키는 파일 경로로 열린다)은 그대로 둔다.
 #[tauri::command]
-fn rename_entry(path: String, name: String, docs: State<Documents>) -> Result<Changed, String> {
+fn rename_entry(app: AppHandle, path: String, name: String, docs: State<Documents>) -> Result<Changed, String> {
     let from = entry_path(&docs, &path)?;
     let name = name.trim();
     if invalid_name(name) {
@@ -513,14 +528,19 @@ fn rename_entry(path: String, name: String, docs: State<Documents>) -> Result<Ch
     std::fs::rename(&from, &to).map_err(|e| e.to_string())?;
     let mut open = docs.open.lock().unwrap();
     let mut ids = Vec::new();
-    for (id, p) in open.iter_mut().filter(|(_, p)| p.starts_with(&from)) {
-        *p = to.join(p.strip_prefix(&from).unwrap());
-        ids.push(*id);
+    for (id, p) in open.iter_mut() {
+        if let Some(path) = moved(p, &from, &to) {
+            *p = path;
+            ids.push(*id);
+        }
     }
     // 닫아 둔 탭도 새 경로를 따라가게 한다(다시 열기가 옛 경로를 찾지 않게).
-    for (_, p) in docs.closed.lock().unwrap().iter_mut().filter(|(_, p)| p.starts_with(&from)) {
-        *p = to.join(p.strip_prefix(&from).unwrap());
+    for (_, p) in docs.closed.lock().unwrap().iter_mut() {
+        if let Some(path) = moved(p, &from, &to) {
+            *p = path;
+        }
     }
+    recent::renamed(&app, &from, &to);
     Ok(Changed { path: to.to_string_lossy().into_owned(), ids })
 }
 
@@ -585,6 +605,7 @@ async fn open_file(app: AppHandle, path: String) -> Result<Opened, String> {
     off_main(move || {
         let root = app.state::<Documents>().folder.lock().unwrap().clone().ok_or("no folder")?;
         let path = is_within(&root, Path::new(&path)).filter(|p| p.is_file()).ok_or("outside folder")?;
+        recent::remember(&app, &path);
         Ok(register(&app, path))
     })
     .await
@@ -664,6 +685,7 @@ fn main() {
         // 창 크기·위치·최대화를 기억해 다음에 그대로 연다. 전체 화면은 슬라이드 쇼에서만 쓰므로 기억하지 않는다.
         .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::all() & !StateFlags::FULLSCREEN).build())
         .manage(Documents::default())
+        .manage(recent::RecentDocs::default())
         // 큰 문서(통째로 읽는 형식)를 읽는 동안 창이 멈추지 않게 따로 스레드에서 읽는다.
         .register_asynchronous_uri_scheme_protocol("doc", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
@@ -685,6 +707,12 @@ fn main() {
             rename_entry,
             trash_entry,
             reveal_entry,
+            recent::recent_documents,
+            recent::open_recent,
+            recent::set_favorite,
+            recent::is_favorite,
+            recent::forget_recent,
+            recent::pick_files,
             update::check_update,
             update::install_update
         ])
@@ -704,11 +732,15 @@ fn main() {
         })
         .setup(|app| {
             let handle = app.handle();
+            recent::load(handle);
             let saved = config_file(handle, FOLDER_FILE).and_then(|f| std::fs::read_to_string(f).ok()).map(PathBuf::from).filter(|p| p.is_dir());
             *handle.state::<Documents>().folder.lock().unwrap() = saved;
             let cwd = std::env::current_dir().unwrap_or_default();
             let paths = path_args(std::env::args_os().map(|a| a.to_string_lossy().into_owned()), &cwd);
-            handle.state::<Documents>().pending.lock().unwrap().extend(paths.into_iter().map(|p| register(handle, p)));
+            handle.state::<Documents>().pending.lock().unwrap().extend(paths.into_iter().map(|p| {
+                recent::remember(handle, &p);
+                register(handle, p)
+            }));
             WebviewWindowBuilder::new(handle, MAIN_WINDOW, WebviewUrl::App("index.html".into()))
                 .title("Doc Viewer")
                 .inner_size(1280.0, 860.0)

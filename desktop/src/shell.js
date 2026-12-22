@@ -7,6 +7,13 @@ import { fileIcon, folderIcon, lineIcon } from './icons.js';
 const STRINGS = {
   ko: {
     openFolder: '폴더 열기',
+    openFile: '파일 열기 (Ctrl+Shift+O)',
+    openFileShort: '파일 열기',
+    recentTitle: '즐겨찾기·최근 문서',
+    favoriteAdd: '즐겨찾기에 추가',
+    favoriteRemove: '즐겨찾기에서 빼기',
+    recentForget: '목록에서 지우기',
+    recentMissing: '파일을 찾을 수 없습니다(옮겼거나 지웠습니다).',
     changeFolder: '다른 폴더 열기',
     toggleExplorer: '폴더 탐색기 보이기·숨기기',
     folderHint: '폴더를 열면 그 안의 문서를 여기서 골라 볼 수 있습니다.',
@@ -71,6 +78,13 @@ const STRINGS = {
   },
   en: {
     openFolder: 'Open folder',
+    openFile: 'Open file (Ctrl+Shift+O)',
+    openFileShort: 'Open file',
+    recentTitle: 'Favorites and recent',
+    favoriteAdd: 'Add to favorites',
+    favoriteRemove: 'Remove from favorites',
+    recentForget: 'Remove from list',
+    recentMissing: "Can't find the file (it was moved or deleted).",
     changeFolder: 'Open another folder',
     toggleExplorer: 'Show or hide the folder explorer',
     folderHint: 'Open a folder to pick its documents here.',
@@ -707,9 +721,10 @@ function openTab(opened, view = null, select = true, pane = focused) {
   tab.button.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && activate(tab));
   // 가운데 단추로 누르면 닫는다(브라우저 탭과 같이).
   tab.button.addEventListener('auxclick', (e) => e.button === 1 && closeTab(tab));
-  tab.button.addEventListener('contextmenu', (e) => {
+  tab.button.addEventListener('contextmenu', async (e) => {
     e.preventDefault();
-    showMenu(e.clientX, e.clientY, tabActions(tab));
+    const favorite = await invoke('is_favorite', { id: tab.id }).catch(() => null);
+    showMenu(e.clientX, e.clientY, tabActions(tab, favorite));
   });
   tab.button.addEventListener('pointerdown', (e) => startTabDrag(tab, e));
   pane.bar.appendChild(tab.button);
@@ -938,9 +953,19 @@ function splitTab(tab, side = 'right', pane = tab.pane) {
   moveTab(tab, splitPane(pane, side));
 }
 
-function tabActions(tab) {
+function tabActions(tab, favorite = null) {
   const split = canSplit(tab, tab.pane);
   return [
+    ...(favorite !== null
+      ? [
+          {
+            label: favorite ? t.favoriteRemove : t.favoriteAdd,
+            icon: 'star',
+            run: () => invoke('set_favorite', { id: tab.id, favorite: !favorite }).then(refreshRecent, () => toast(t.actionFailed)),
+          },
+          'separator',
+        ]
+      : []),
     ...(split
       ? [
           { label: t.splitRight, hint: 'Ctrl+\\', run: () => splitTab(tab, 'right') },
@@ -1153,6 +1178,7 @@ async function endFileDrag(e) {
   // 가장자리에 놓았으면 칸을 먼저 나눠 그 칸에 여는 중인 탭을 만든다.
   const pane = target.side && panes.length < MAX_PANES ? splitPane(target.pane, target.side) : target.pane;
   await openWithPendingTab(pane, current.entry, () => invoke('open_file', { path: current.entry.path }), target.side ? Infinity : (target.index ?? Infinity));
+  refreshRecentUnhovered();
 }
 
 // Windows 탐색기에서 끌어오는 파일: Rust가 끄는 자리(drop-over)와 놓은 자리(documents의 값)를 알려 준다.
@@ -1256,6 +1282,7 @@ async function takeDocuments(event) {
   const list = await invoke('take_documents');
   if (at) placeOpened(list, dropTarget(at.x, at.y, null));
   else for (const opened of list) openTab(opened);
+  if (list.length) refreshRecent();
 }
 
 // ---- 렌더러 알림(web/src/main.js의 report). 같은 출처 iframe이 parent.viewerHost.report(json, 그 창)을 부른다.
@@ -1568,6 +1595,7 @@ function onKey(e) {
     return;
   }
   if (key === 'f5' && !ctrl && active?.hasSlideshow) startPresenting(e.shiftKey);
+  else if (ctrl && e.shiftKey && key === 'o') openFiles();
   else if (ctrl && key === 'o') pickFolder();
   else if (ctrl && key === 'tab') cycleTab(e.shiftKey ? -1 : 1);
   else if (ctrl && e.shiftKey && key === 't') reopenClosedTab();
@@ -1636,6 +1664,9 @@ moreButton.addEventListener('click', async () => {
   const rect = moreButton.getBoundingClientRect();
   // 오른쪽 끝 단추라 메뉴 오른쪽을 단추 오른쪽에 맞춘다(showMenu가 화면 안으로 당긴다).
   showMenu(rect.right, rect.bottom + 4, [
+    { label: t.openFileShort, icon: 'file', hint: 'Ctrl+Shift+O', run: openFiles },
+    { label: t.openFolder, icon: 'openFolder', hint: 'Ctrl+O', run: pickFolder },
+    'separator',
     ...(version ? [{ heading: t.appVersion(version) }] : []),
     { label: t.checkUpdate, icon: 'refresh', run: () => checkUpdate(true) },
   ]);
@@ -1758,7 +1789,9 @@ function entryItem(entry) {
 }
 
 async function openEntry(entry) {
-  return openWithPendingTab(focused, entry, () => invoke('open_file', { path: entry.path }));
+  const tab = await openWithPendingTab(focused, entry, () => invoke('open_file', { path: entry.path }));
+  refreshRecentUnhovered();
+  return tab;
 }
 
 // ---- 폴더에서 찾기(folder-search.js): 결과를 누르면 그 문서를 열고, 다 그려지면 같은 글을 문서 안에서 찾는다.
@@ -1846,6 +1879,7 @@ function startRename(item) {
         }
       }
       await refreshList(item.parentElement);
+      refreshRecent();
     } catch (error) {
       toast(error === 'exists' ? t.renameExists : error === 'invalid' ? t.renameInvalid : t.actionFailed);
     }
@@ -1868,6 +1902,7 @@ async function trashEntry(item) {
     if (!changed) return;
     for (const tab of tabs.filter((candidate) => changed.ids.includes(candidate.id))) closeTab(tab);
     await refreshList(item.parentElement);
+    refreshRecent();
   } catch {
     toast(t.actionFailed);
   }
@@ -2005,6 +2040,96 @@ function followScroll(source) {
 $('sync-scroll').setAttribute('aria-pressed', String(syncScroll));
 $('sync-scroll').addEventListener('click', () => setSyncScroll(!syncScroll));
 
+// ---- 파일 열기·즐겨찾기·최근 문서. 목록은 Rust(src-tauri/src/recent.rs)가 들고 있고, 셸은 그 목록에 있는 문서만 다시 연다.
+
+/** 최근 문서(즐겨찾기 아닌 것) 중 보이는 수 */
+const RECENT_SHOWN = 10;
+const recentSection = $('recent');
+const recentList = $('recent-list');
+const recentToggle = $('recent-toggle');
+recentToggle.prepend(lineIcon('chevron'));
+
+function setRecentOpen(open) {
+  recentToggle.setAttribute('aria-expanded', String(open));
+  recentList.hidden = !open;
+  savePref('recentOpen', open);
+}
+setRecentOpen(loadPref('recentOpen') ?? true);
+recentToggle.addEventListener('click', () => setRecentOpen(recentList.hidden));
+
+async function refreshRecent() {
+  const items = await invoke('recent_documents').catch(() => []);
+  const shown = [...items.filter((item) => item.favorite), ...items.filter((item) => !item.favorite).slice(0, RECENT_SHOWN)];
+  recentSection.hidden = !shown.length;
+  recentList.replaceChildren(...shown.map(recentItem));
+}
+
+/** 문서를 연 뒤 목록을 새로 고친다. 마우스가 탐색기 위에 있으면 벗어난 뒤에 한다: 줄이 밀리거나 순서가 바뀌면 두 번 누를 때 다른 문서가 눌린다. */
+function refreshRecentUnhovered() {
+  const explorer = $('explorer');
+  if (!explorer.matches(':hover')) refreshRecent();
+  else explorer.onpointerleave = () => ((explorer.onpointerleave = null), refreshRecent());
+}
+
+function recentItem(item) {
+  const li = document.createElement('li');
+  li.className = 'recent-item';
+  li.classList.toggle('missing', !item.exists);
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'tree-row';
+  row.title = item.path;
+  const name = Object.assign(document.createElement('span'), { className: 'tree-name', textContent: item.name });
+  row.append(fileIcon(formatOf(item.name) ?? 'txt'), name);
+  row.addEventListener('click', () => openRecent(item));
+  const star = document.createElement('button');
+  star.type = 'button';
+  star.className = 'icon-button small recent-star';
+  star.setAttribute('aria-pressed', String(item.favorite));
+  star.title = item.favorite ? t.favoriteRemove : t.favoriteAdd;
+  star.setAttribute('aria-label', star.title);
+  star.append(lineIcon('star'));
+  star.addEventListener('click', () => setFavorite(item, !item.favorite));
+  row.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    showMenu(
+      e.clientX,
+      e.clientY,
+      [
+        item.exists && { label: t.open, run: () => openRecent(item) },
+        { label: item.favorite ? t.favoriteRemove : t.favoriteAdd, icon: 'star', run: () => setFavorite(item, !item.favorite) },
+        { label: t.copyPath, run: () => navigator.clipboard.writeText(item.path).then(() => toast(t.pathCopied), () => toast(t.actionFailed)) },
+        'separator',
+        { label: t.recentForget, run: () => invoke('forget_recent', { path: item.path }).then(refreshRecent) },
+      ].filter(Boolean),
+    );
+  });
+  li.append(row, star);
+  return li;
+}
+
+function setFavorite(item, favorite) {
+  invoke('set_favorite', { path: item.path, favorite }).then(refreshRecent, () => toast(t.actionFailed));
+}
+
+async function openRecent(item) {
+  if (!item.exists) {
+    toast(t.recentMissing);
+    return;
+  }
+  await openWithPendingTab(focused, item, () => invoke('open_recent', { path: item.path }));
+  refreshRecentUnhovered();
+}
+
+/** 파일 열기 대화상자(여러 개). 고른 문서를 초점 칸에 탭으로 연다. */
+async function openFiles() {
+  const list = await invoke('pick_files', { extensions: EXTENSIONS }).catch(() => []);
+  for (const opened of list) openTab(opened);
+  if (list.length) refreshRecent();
+}
+$('open-files').addEventListener('click', openFiles);
+$('open-files-empty').addEventListener('click', openFiles);
+
 async function pickFolder() {
   const folder = await invoke('pick_folder');
   if (folder) {
@@ -2070,6 +2195,7 @@ appWindow.onCloseRequested(async () => {
   }
 });
 showFolder(await invoke('current_folder'));
+refreshRecent();
 await restoreSession();
 await takeDocuments();
 checkUpdate();

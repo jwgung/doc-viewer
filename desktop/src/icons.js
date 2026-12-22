@@ -91,6 +91,8 @@ const LINE = {
   outline: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
   present: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M10.5 8.2v4.6l3.8-2.3Z" fill="currentColor"/><path d="M8 21l4-4 4 4"/>',
   link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L12 5.6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4L12 18.4"/>',
+  file: '<path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4"/><path d="M9 13h6M12 10v6"/>',
+  star: '<path class="star-shape" d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z"/>',
   notes: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18M7 17h7"/>',
   close: '<path d="M7 7l10 10M17 7L7 17"/>',
   minus: '<path d="M6 12h12"/>',
