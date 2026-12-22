@@ -13,6 +13,7 @@
   <body>
     <header class="toolbar" role="toolbar">
       <button type="button" id="toggle-explorer" class="icon-button" data-icon="sidebar" data-label-attr="toggleExplorer" aria-pressed="true"></button>
+      <button type="button" id="open-menu" class="text-button dropdown" data-icon="openFolder" aria-haspopup="menu" data-label-attr="openMenu"><span data-label="open"></span></button>
       <span class="spacer"></span>
       <button type="button" id="sync-scroll" class="icon-button split-only" data-icon="link" data-label-attr="syncScroll" aria-pressed="false"></button>
       <span class="paged-only">
@@ -42,29 +43,59 @@
     </div>
     <div class="workspace">
       <aside id="explorer">
-        <div class="explorer-head" id="explorer-head">
-          <span id="folder-name" class="folder-name"></span>
-          <button type="button" id="refresh-folder" class="icon-button small" data-icon="refresh" data-label-attr="refresh"></button>
-          <button type="button" id="open-files" class="icon-button small" data-icon="file" data-label-attr="openFile"></button>
-          <button type="button" id="pick-folder" class="icon-button small" data-icon="openFolder" data-label-attr="changeFolder"></button>
+        <!-- 탐색기 탭: 고른 폴더의 나무와, 폴더와 상관없는 즐겨찾기·최근 문서를 한 번에 하나씩 보인다(shell.js showExplorerTab). -->
+        <div class="explorer-tabs" role="tablist" data-label-attr="explorerTabs">
+          <button type="button" id="tab-folder" role="tab" aria-controls="folder-panel"><span data-label="folderTab"></span></button>
+          <button type="button" id="tab-recent" role="tab" aria-controls="recent"><span data-label="recentTab"></span></button>
         </div>
-        <!-- 즐겨찾기(별)와 최근에 연 문서. 폴더를 열지 않아도 보인다(shell.js refreshRecent). -->
-        <section id="recent" class="recent" hidden>
-          <button type="button" id="recent-toggle" class="recent-head" aria-expanded="true"><span data-label="recentTitle"></span></button>
-          <ul id="recent-list" class="recent-list" role="list"></ul>
+        <section id="folder-panel" class="explorer-panel" role="tabpanel" aria-labelledby="tab-folder">
+          <!-- 폴더 이름(누르면 다른 폴더를 고른다)과 그 폴더에만 쓰는 단추(찾기는 folder-search.js가 넣는다) -->
+          <div class="explorer-head" id="explorer-head">
+            <button type="button" id="folder-name" class="folder-name" data-icon="openFolder"><span></span></button>
+            <button type="button" id="refresh-folder" class="icon-button small" data-icon="refresh" data-label-attr="refresh"></button>
+          </div>
+          <ul id="tree" class="tree" role="tree"></ul>
+          <div id="no-folder" class="explorer-empty">
+            <p data-label="folderHint"></p>
+            <button type="button" id="pick-folder-empty" class="text-button primary" data-icon="openFolder"><span data-label="openFolder"></span></button>
+          </div>
         </section>
-        <ul id="tree" class="tree" role="tree"></ul>
-        <div id="no-folder" class="explorer-empty">
-          <p data-label="folderHint"></p>
-          <button type="button" id="pick-folder-empty" class="text-button primary" data-icon="openFolder"><span data-label="openFolder"></span></button>
-          <button type="button" id="open-files-empty" class="text-button" data-icon="file"><span data-label="openFileShort"></span></button>
+        <!-- 위는 즐겨찾기(별), 아래는 최근에 연 문서. 폴더를 열지 않아도 쓴다(shell.js refreshRecent). 비어 있으면 안내를 보인다. -->
+        <div id="recent" class="explorer-panel recent-panel" role="tabpanel" aria-labelledby="tab-recent" hidden>
+          <section aria-labelledby="favorite-title">
+            <h2 id="favorite-title" class="recent-title" data-label="favoriteTitle"></h2>
+            <ul id="favorite-list" class="recent-list" role="list"></ul>
+            <p class="recent-hint" data-label="favoriteHint"></p>
+          </section>
+          <section aria-labelledby="recent-title">
+            <h2 id="recent-title" class="recent-title" data-label="recentTitle"></h2>
+            <ul id="recent-list" class="recent-list" role="list"></ul>
+            <p class="recent-hint" data-label="recentHint"></p>
+          </section>
         </div>
       </aside>
       <div id="explorer-resizer" class="resizer" role="separator" aria-orientation="vertical"></div>
       <!-- 칸(.pane: 탭 줄 + 문서 자리)은 shell.js가 만든다. 나누면 두 칸 사이에 경계선이 들어간다. -->
       <section id="docs" class="docs">
+        <!-- 연 문서가 없을 때: 파일·폴더 열기와 즐겨찾기·최근 문서 몇 개(탐색기에서 그 목록을 보고 있지 않을 때 보인다). -->
         <div id="empty" class="empty">
-          <p data-label="emptyHint"></p>
+          <div class="start">
+            <div class="start-actions">
+              <button type="button" id="start-files" class="text-button outlined" data-icon="file"><span data-label="openFile"></span></button>
+              <button type="button" id="start-folder" class="text-button outlined" data-icon="openFolder"><span data-label="openFolder"></span></button>
+            </div>
+            <p data-label="emptyHint"></p>
+            <div id="start-recent" class="start-recent">
+              <section aria-labelledby="start-favorite-title">
+                <h2 id="start-favorite-title" class="recent-title" data-label="favoriteTitle"></h2>
+                <ul id="start-favorite-list" class="recent-list" role="list"></ul>
+              </section>
+              <section aria-labelledby="start-recent-title">
+                <h2 id="start-recent-title" class="recent-title" data-label="recentTitle"></h2>
+                <ul id="start-recent-list" class="recent-list" role="list"></ul>
+              </section>
+            </div>
+          </div>
         </div>
       </section>
     </div>
