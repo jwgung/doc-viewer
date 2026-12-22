@@ -81,7 +81,7 @@ for (const [name, bytes] of Object.entries(encrypted)) fixtures[`/${name}.pdf`] 
 
 const server = await createServer({
   logLevel: 'error',
-  server: { port: 0 },
+  server: { host: '127.0.0.1', port: 0 },
   plugins: [{ name: 'pdf-fixtures', configureServer(vite) {
     vite.middlewares.use((req, res, next) => {
       const fixture = fixtures[req.url];

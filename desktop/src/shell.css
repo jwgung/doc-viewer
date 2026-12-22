@@ -73,6 +73,7 @@ select {
 /* 문서를 열기 전에는 문서 단추를, 쪽 없는 문서에서는 보기 방식·맞춤을 숨긴다. */
 body:not(.has-doc) .doc-only,
 body:not(.paged) .paged-only,
+body:not(.split) .split-only,
 [hidden] {
   display: none !important;
 }
@@ -396,6 +397,117 @@ body.resizing iframe {
   height: 20px;
   flex: none;
   margin-inline: 1px;
+}
+
+/* ---- 폴더에서 찾기(folder-search.js) */
+
+.find-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.find-input {
+  box-sizing: border-box;
+  flex: none;
+  height: 30px;
+  margin: 2px 8px 0;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.find-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.find-status {
+  flex: none;
+  min-height: 1.4em;
+  padding: 6px 12px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.find-results {
+  flex: 1;
+  margin: 0;
+  padding: 0 6px 8px;
+  overflow: auto;
+  overscroll-behavior: none;
+  list-style: none;
+}
+
+.find-file {
+  padding: 0 6px;
+}
+
+.find-file .tree-name {
+  flex: 0 1 auto;
+}
+
+/* 파일 이름이 먼저 보이도록 폴더 이름부터 줄인다. */
+.find-folder {
+  flex: 1 1000 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.find-count {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--pressed);
+  color: var(--text-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.find-snippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  width: 100%;
+  padding: 3px 6px 3px 30px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-2);
+  font-size: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.find-snippet:hover {
+  background: var(--hover);
+}
+
+.find-snippet mark {
+  border-radius: 2px;
+  background: rgb(255 213 0 / 45%);
+  color: var(--text);
+}
+
+.find-rest {
+  padding: 1px 6px 4px 30px;
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.find-page {
+  margin-right: 6px;
+  color: var(--accent);
 }
 
 /* ---- 우클릭 메뉴 */
@@ -806,4 +918,118 @@ iframe {
 
 #toast.shown {
   opacity: 1;
+}
+
+/* ---- 슬라이드 쇼: 상단바·탐색기·탭 줄·다른 칸을 감추고 그 탭의 칸을 창 가득 펼친다(칸 요소는 옮기지 않는다). */
+
+body.presenting > .toolbar,
+body.presenting > .update-bar,
+body.presenting #explorer,
+body.presenting #explorer-resizer,
+body.presenting .split-resizer,
+body.presenting .presenting-pane > .tabs {
+  display: none;
+}
+
+body.presenting .pane:not(.presenting-pane) {
+  visibility: hidden;
+}
+
+body.presenting .presenting-pane {
+  position: fixed;
+  inset: 0 !important;
+  z-index: 50;
+  width: auto !important;
+  height: auto !important;
+  background: #000;
+}
+
+/* ---- 즐겨찾기·최근 문서(탐색기 위쪽). 별을 붙인 문서가 먼저 온다. */
+
+.recent {
+  flex: none;
+  max-height: 40%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 6px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.recent-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.recent-head:hover {
+  background: var(--hover);
+}
+
+.recent-head .line-icon {
+  width: 14px;
+  height: 14px;
+  transition: rotate 0.12s;
+}
+
+.recent-head[aria-expanded='true'] .line-icon {
+  rotate: 90deg;
+}
+
+.recent-list {
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: none;
+  list-style: none;
+}
+
+.recent-item {
+  position: relative;
+}
+
+.recent-item > .tree-row {
+  padding-left: 6px;
+  padding-right: 28px;
+}
+
+.recent-item.missing > .tree-row {
+  opacity: 0.5;
+}
+
+.recent-star {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  opacity: 0;
+}
+
+.recent-item:hover .recent-star,
+.recent-star:focus-visible,
+.recent-star[aria-pressed='true'] {
+  opacity: 1;
+}
+
+.recent-star[aria-pressed='true'] {
+  color: #e8a93a;
+}
+
+.recent-star[aria-pressed='true'] .star-shape {
+  fill: currentColor;
+}
+
+.explorer-empty .text-button + .text-button {
+  margin-top: -4px;
 }

@@ -5,7 +5,8 @@
   "description": "Android·iOS 앱이 WebView로 띄우는 공용 문서 렌더러 번들",
   "scripts": {
     "dev": "vite --port 5175 --strictPort",
-    "build": "vite build"
+    "build": "vite build",
+    "test": "node scripts/run-tests.mjs"
   },
   "dependencies": {
     "@file-viewer/doc": "file:vendor/file-viewer-doc",

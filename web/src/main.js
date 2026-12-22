@@ -60,14 +60,24 @@ let textSource = null;
 /** 렌더러가 직접 찾고 보여 주는 검색(가상 스크롤 표). ctx.setSearchProvider로 준다. */
 let searchProvider = null;
 let search = null;
+/** 여러 문서에서 찾기(searchFiles) */
+let folderSearch = null;
 /** 목차 항목을 돌려주는 함수. 렌더러가 ctx.setOutline으로 주거나, 쪽 없는 문서는 그려진 제목으로 만든다. */
 let outlineLoader = null;
 /** 쪽 번호 → 그 쪽의 발표자 노트 글자. 노트가 있는 발표 자료만 ctx.setNotes로 준다. */
 let notesOf = null;
+/** 슬라이드 쇼를 할 수 있는 렌더러(발표 자료)가 ctx.setSlideshow로 준다: { count, size, steps(index), render(index, step, el) } */
+let slideshowSource = null;
+/** 진행 중인 슬라이드 쇼 */
+let slideshow = null;
+/** 데스크톱 목차 칸(열었을 때만 있다) */
+let outlinePanel = null;
 /** 발표자 노트 칸(켰을 때만 있다) */
 let notesPanel = null;
 /** 확대·축소를 스스로 하는 렌더러(그림)가 ctx.setZoomer로 준다: (비율, focusX, focusY) → 적용된 비율 */
 let zoomer = null;
+/** 문서 창이 아니라 안쪽 상자에서 스크롤하는 렌더러(표)의 그 상자. ctx.setScrollArea로 준다. */
+let scrollArea = null;
 /** 쪽 없는 문서의 확대 비율(CSS zoom) */
 let flowZoom = 1;
 let zoomTimer = null;
@@ -86,13 +96,81 @@ window.viewer = {
   setChrome: (visible) => document.body.classList.toggle('reading', !visible),
   /** 발표자 노트 칸을 켜고 끈다(앱의 '더 보기' → 발표자 노트). 노트가 없는 문서면 아무것도 하지 않는다. */
   setNotes: (visible) => setNotes(visible),
-  /** 문서 안 검색 막대를 연다(앱 상단바의 검색 버튼). */
-  openSearch: async () => {
+  /**
+   * 문서 안 검색 막대를 연다(앱 상단바의 검색 버튼). 윈도우 셸의 폴더에서 찾기는 찾을 글(query)과, 알면 그 쪽(page, 0부터)을
+   * 넘겨 바로 찾는다.
+   */
+  openSearch: async ({ query, page } = {}) => {
     if (!search) {
       const { createSearch } = await import('./search.js');
       search ??= createSearch({ container, viewer: () => viewer, textOf: () => textSource, provider: () => searchProvider });
     }
-    search.open();
+    search.open(query, page);
+  },
+  /** 여러 문서의 본문에서 찾는다(윈도우 셸의 폴더에서 찾기). 셸이 문서 없이 띄운 창에서 부른다. folder-search.js 참고. */
+  searchFiles: async (files, query, options) => {
+    folderSearch ??= (await import('./folder-search.js')).createFolderSearch();
+    return folderSearch.search(files, query, options);
+  },
+  /**
+   * 슬라이드 쇼를 시작한다(발표 자료만, 앱이 'slideshow' 알림을 받은 뒤). fromCurrent면 지금 슬라이드부터, 아니면 처음부터.
+   * 끝나면 'slideshowEnd'(page: 마지막으로 본 슬라이드, 0부터)를 알리고 보기도 그 슬라이드로 옮긴다.
+   */
+  startSlideshow: async (fromCurrent = false) => {
+    if (!slideshowSource || slideshow) return;
+    search?.close();
+    const { startSlideshow } = await import('./slideshow.js');
+    slideshow = startSlideshow({
+      ...slideshowSource,
+      start: fromCurrent ? (viewer?.current ?? 0) : 0,
+      onEnd: (page) => {
+        slideshow = null;
+        viewer?.goTo(page);
+        report('slideshowEnd', { page });
+      },
+    });
+  },
+  /** 슬라이드 쇼를 끝낸다(앱이 창 전체 화면을 끝냈을 때 등). */
+  stopSlideshow: () => slideshow?.stop(),
+  /**
+   * 나눈 화면 함께 스크롤(데스크톱 셸): 지금 보는 자리. 쪽 있는 문서는 { page, within(그 쪽에서 내려온 비율) },
+   * 모든 문서는 { ratio(문서 전체에서 내려온 비율) }도 준다(쪽 있는 문서와 없는 문서를 나란히 볼 때 쓴다).
+   * 표는 { left, top(px), ratio }를 준다: 표끼리는 같은 행·열 자리로 맞춘다.
+   */
+  getSyncPosition: () => {
+    if (scrollArea) {
+      const range = scrollArea.scrollHeight - scrollArea.clientHeight;
+      return { left: scrollArea.scrollLeft, top: scrollArea.scrollTop, ratio: range > 0 ? scrollArea.scrollTop / range : 0 };
+    }
+    const max = document.documentElement.scrollHeight - innerHeight;
+    const position = { ratio: max > 0 ? scrollY / max : 0 };
+    if (!viewer) return position;
+    if (viewer.mode !== 'scroll' || !viewer.slots) return { ...position, page: viewer.current, within: 0 };
+    const slot = viewer.pageAt(0) ?? viewer.slots[viewer.current];
+    if (!slot) return position;
+    const rect = slot.getBoundingClientRect();
+    return { ...position, page: viewer.slots.indexOf(slot), within: Math.max(0, Math.min(1, -rect.top / rect.height)) };
+  },
+  /** getSyncPosition이 준 자리로 간다. 쪽 있는 문서끼리는 쪽과 쪽 안 비율로, 그 밖에는 전체 비율로 맞춘다. */
+  setSyncPosition: (position) => {
+    if (scrollArea) {
+      if (position.top !== undefined) scrollArea.scrollTo(position.left, position.top);
+      else scrollArea.scrollTop = position.ratio * (scrollArea.scrollHeight - scrollArea.clientHeight);
+      return;
+    }
+    if (viewer && position.page !== undefined) {
+      const page = Math.max(0, Math.min(position.page, viewer.doc.count - 1));
+      if (viewer.mode !== 'scroll' || !viewer.slots) {
+        if (viewer.current !== page) viewer.goTo(page);
+        return;
+      }
+      const slot = viewer.slots[page];
+      if (!slot) return;
+      scrollTo(scrollX, slot.getBoundingClientRect().top + scrollY + position.within * slot.offsetHeight);
+      return;
+    }
+    const max = document.documentElement.scrollHeight - innerHeight;
+    if (max > 0) scrollTo(scrollX, position.ratio * max);
   },
   /**
    * 인쇄 준비: 모든 쪽을 인쇄용 층에 그린 뒤 'printReady'(첫 쪽 크기)를 알린다. 그리는 동안 'printProgress'(done, total)를,
@@ -142,10 +220,24 @@ window.viewer = {
   /** 인쇄 준비를 멈춘다(앱의 진행 표시 '취소'). */
   cancelPrint: () => printJob?.abort.abort(),
   finishPrint: async () => (await import('./print.js')).finishPrint(viewer),
-  /** 목차 시트를 연다(앱의 '더 보기' → 목차). */
+  /**
+   * 목차를 연다(앱의 '더 보기' → 목차). 휴대전화는 아래에서 올라오는 시트로, 데스크톱 셸에서는 문서 왼쪽 칸으로 보이고
+   * 다시 부르면 칸을 닫는다. 칸을 열고 닫으면 'outlinePanel'(open)을 알린다.
+   */
   openOutline: async () => {
-    const { openOutline } = await import('./outline.js');
-    openOutline((await outlineLoader?.().catch(() => [])) ?? []);
+    const { openOutline, openOutlinePanel } = await import('./outline.js');
+    if (!desktopHost()) {
+      openOutline((await outlineLoader?.().catch(() => [])) ?? []);
+      return;
+    }
+    if (outlinePanel) {
+      closeOutlinePanel();
+      return;
+    }
+    const items = (await outlineLoader?.().catch(() => [])) ?? [];
+    if (outlinePanel) return; // 기다리는 사이 이미 열렸다(두 번 누름)
+    relayout(() => (outlinePanel = openOutlinePanel(items, { current: viewer?.current ?? 0, onClose: closeOutlinePanel })));
+    report('outlinePanel', { open: true });
   },
   /** 앱의 뒤로 가기: 열린 시트(입력·목차)나 검색 막대가 있으면 그것만 닫고 true를 돌려준다. */
   closeOverlay: () => {
@@ -195,6 +287,24 @@ function setZoom(value, focusX = innerWidth / 2, focusY = innerHeight / 2) {
   scrollTo(scrollX, ratio * root.scrollHeight - focusY);
   report('shrink', { value: next });
   return next;
+}
+
+function closeOutlinePanel() {
+  relayout(() => outlinePanel.close());
+  outlinePanel = null;
+  report('outlinePanel', { open: false });
+}
+
+/**
+ * 문서 자리 폭을 바꾸고(목차 칸을 열고 닫음) 쪽을 새 폭에 맞춘다. 폭이 바뀌면 앞쪽들의 높이도 바뀌므로 보던 자리로 되돌린다.
+ * 창 크기가 바뀐 것은 쪽 뷰어가 스스로 맞춘다.
+ */
+function relayout(change) {
+  const place = window.viewer.getSyncPosition();
+  change();
+  if (viewer && (viewer.mode !== 'scroll' || viewer.fit === 'page')) viewer.render();
+  else viewer?.redrawResized?.();
+  window.viewer.setSyncPosition(place);
 }
 
 /**
@@ -334,6 +444,9 @@ async function open({ fmt: format, src, name = '', mode = 'scroll', fit, page = 
       paged.onPageChange = (index) => {
         reportPosition({ page: index });
         showNotes();
+        // 같은 창의 앱(데스크톱 셸의 나눈 화면 함께 스크롤)이 바로 알 수 있게 창에도 알린다(위치 알림은 묶어서 늦게 간다).
+        dispatchEvent(new CustomEvent('viewerpagechange', { detail: index }));
+        outlinePanel?.setCurrent(index);
       };
     },
     askPassword(incorrect) {
@@ -368,6 +481,14 @@ async function open({ fmt: format, src, name = '', mode = 'scroll', fit, page = 
     setOutline(loader) {
       outlineLoader = loader;
       report('outline');
+    },
+    setScrollArea(element) {
+      scrollArea = element;
+    },
+    /** 발표 자료가 슬라이드 쇼에 쓸 그리기 함수를 준다. 앱은 이 알림을 받으면 '슬라이드 쇼' 단추를 보인다. */
+    setSlideshow(source) {
+      slideshowSource = source;
+      report('slideshow');
     },
     /** 발표자 노트가 있는 발표 자료가 쪽별 노트를 주는 함수를 준다. 앱은 이 알림을 받으면 '발표자 노트' 메뉴를 보인다. */
     setNotes(source) {

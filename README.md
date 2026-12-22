@@ -22,9 +22,13 @@ Website: https://jwgung.github.io/doc-viewer/
 
 - **Formats:** PDF, HWP/HWPX, DOC/DOCX, XLS/XLSX/CSV, PPT/PPTX, Markdown, plain text and images. Files with the wrong extension are detected by content.
 - **Folders and tabs:** open a folder in the sidebar and keep several documents open in tabs. Rename or delete files from the sidebar.
-- **Split view:** drag a tab or a file to the edge of a document to split the window, up to four panes.
+- **Find in folder:** search the text of every document in the folder (PDF, HWP, Word, Excel, PowerPoint, text) at once; click a result to open it there.
+- **Split view:** drag a tab or a file to the edge of a document to split the window, up to four panes. Turn on **Scroll split panes together** (link button) to compare two versions page by page.
+- **Favorites and recent:** documents you open are listed at the top of the sidebar, even without a folder. Star the ones you use often. **Open file** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>) opens single files without opening their folder.
 - **Session restore:** open tabs, page, zoom and split layout come back when you restart. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> reopens a closed tab. A tab can be duplicated to view two parts of one document.
+- **Slide show:** play PPT/PPTX full screen (<kbd>F5</kbd>, or <kbd>Shift</kbd>+<kbd>F5</kbd> from the current slide). Click animations appear one step at a time.
 - **Video in slides:** video and audio embedded in PPTX files play on the slide.
+- **Contents panel:** the contents button opens a panel beside the document (PDF bookmarks, HWP outline, Word headings, slide titles, Markdown headings). It stays open while you read, marks the current section, and opens again for the next document.
 - **Light and dark theme**, following the system setting.
 
 <div align="center">
@@ -77,13 +81,15 @@ Files with a wrong or missing extension are recognized by their content. Passwor
 
 | Action | Shortcut |
 |---|---|
-| Open folder | <kbd>Ctrl</kbd>+<kbd>O</kbd> |
+| Open folder / open file | <kbd>Ctrl</kbd>+<kbd>O</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> |
 | Close tab / reopen closed tab | <kbd>Ctrl</kbd>+<kbd>W</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> |
 | Next / previous tab | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | Split right | <kbd>Ctrl</kbd>+<kbd>\\</kbd> (or drag a tab to an edge) |
 | Duplicate tab | Right-click a tab → **Duplicate tab**, or drag with <kbd>Ctrl</kbd> (<kbd>Option</kbd> on macOS) |
 | Zoom | <kbd>Ctrl</kbd>+wheel, touchpad pinch, <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd>, reset with <kbd>Ctrl</kbd>+<kbd>0</kbd> |
 | Find / print | <kbd>Ctrl</kbd>+<kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>P</kbd> |
+| Find in folder | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> |
+| Slide show (from start / from this slide) | <kbd>F5</kbd> / <kbd>Shift</kbd>+<kbd>F5</kbd>; next <kbd>→</kbd>, <kbd>Space</kbd> or click; previous <kbd>←</kbd>; exit <kbd>Esc</kbd> |
 | Rename / move to trash (sidebar) | <kbd>F2</kbd> / <kbd>Del</kbd> |
 
 On macOS, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd> for most shortcuts. Switching tabs stays <kbd>Ctrl</kbd>+<kbd>Tab</kbd>, and wheel zoom stays <kbd>Ctrl</kbd>+wheel (trackpad pinch also works).
@@ -113,6 +119,8 @@ cd desktop
 pnpm tauri dev      # run in development
 pnpm tauri build    # build installers for your OS
 ```
+
+Renderer tests (Node and Playwright Chromium; run `pnpm --dir web exec playwright install chromium` once): `pnpm --dir web test`, or name files: `pnpm --dir web test sheet-zoom`. Desktop shell tests: `pnpm --dir desktop build:front`, then `pnpm --dir desktop test`. CI runs all of them on every pull request.
 
 Project layout:
 

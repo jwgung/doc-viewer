@@ -612,7 +612,10 @@ function readRows(xml, tags, state, builder, context) {
       else if (type === 4) builder.add(row, col, BOOL, value === '1' || value === 'true' ? 1 : 0, xf);
       else if (type === 5) builder.add(row, col, ERR, context.addString(unescapeXml(value)), xf);
       else if (type === 6) {
-        const time = Date.parse(value);
+        // 엑셀의 날짜 칸(t="d")은 시간대 없는 ISO 8601이고 벽시계 시각이다. 시간대 없는 날짜·시간을 Date.parse는 이 컴퓨터의
+        // 지역 시각으로 읽어(날짜만 있으면 UTC로 읽는다) 한국에서는 10:00이 01:00이 됐다. 시간대가 없으면 UTC로 읽는다.
+        const wallClock = value.includes('T') && !/(?:Z|[+-]\d\d:?\d\d)$/i.test(value);
+        const time = Date.parse(wallClock ? `${value}Z` : value);
         if (Number.isNaN(time)) builder.add(row, col, STR, context.addString(value), xf);
         else builder.add(row, col, NUM, time / 86_400_000 + 25_569 - (context.date1904 ? 1462 : 0), xf);
       }
