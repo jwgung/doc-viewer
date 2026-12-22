@@ -7,14 +7,20 @@ import { fileIcon, folderIcon, lineIcon } from './icons.js';
 const STRINGS = {
   ko: {
     openFolder: '폴더 열기',
-    openFile: '파일 열기 (Ctrl+Shift+O)',
-    openFileShort: '파일 열기',
-    recentTitle: '즐겨찾기·최근 문서',
+    openFile: '파일 열기',
+    openMenu: '파일·폴더 열기',
+    favoriteTitle: '즐겨찾기',
+    favoriteHint: '문서 이름 옆의 별을 누르면 여기에 표시됩니다.',
+    recentTitle: '최근 문서',
+    explorerTabs: '탐색기 보기',
+    folderTab: '폴더',
+    recentTab: '즐겨찾기·최근',
+    recentHint: '문서를 열면 여기에 표시됩니다.',
+    changeFolder: '다른 폴더 열기 (Ctrl+O)',
     favoriteAdd: '즐겨찾기에 추가',
     favoriteRemove: '즐겨찾기에서 빼기',
     recentForget: '목록에서 지우기',
     recentMissing: '파일을 찾을 수 없습니다(옮겼거나 지웠습니다).',
-    changeFolder: '다른 폴더 열기',
     toggleExplorer: '폴더 탐색기 보이기·숨기기',
     folderHint: '폴더를 열면 그 안의 문서를 여기서 골라 볼 수 있습니다.',
     viewMode: '보기 방식',
@@ -43,7 +49,7 @@ const STRINGS = {
     reopenFailed: '닫은 탭을 다시 열지 못했습니다(파일이 옮겨졌거나 지워졌습니다)',
     splitRight: '오른쪽으로 나누기',
     splitDown: '아래로 나누기',
-    emptyHint: '왼쪽에서 폴더를 열어 문서를 고르거나, 문서를 여기에 끌어다 놓으세요.',
+    emptyHint: '문서를 여기에 끌어다 놓아도 열립니다.',
     unsupported: '지원하지 않는 형식의 파일입니다.',
     folderFailed: '폴더를 읽지 못했습니다.',
     refresh: '새로 고침',
@@ -78,14 +84,20 @@ const STRINGS = {
   },
   en: {
     openFolder: 'Open folder',
-    openFile: 'Open file (Ctrl+Shift+O)',
-    openFileShort: 'Open file',
-    recentTitle: 'Favorites and recent',
+    openFile: 'Open file',
+    openMenu: 'Open a file or folder',
+    favoriteTitle: 'Favorites',
+    favoriteHint: 'Select the star next to a document to list it here.',
+    recentTitle: 'Recent',
+    explorerTabs: 'Sidebar view',
+    folderTab: 'Folder',
+    recentTab: 'Favorites & recent',
+    recentHint: 'Documents you open are listed here.',
+    changeFolder: 'Open another folder (Ctrl+O)',
     favoriteAdd: 'Add to favorites',
     favoriteRemove: 'Remove from favorites',
     recentForget: 'Remove from list',
     recentMissing: "Can't find the file (it was moved or deleted).",
-    changeFolder: 'Open another folder',
     toggleExplorer: 'Show or hide the folder explorer',
     folderHint: 'Open a folder to pick its documents here.',
     viewMode: 'View mode',
@@ -114,7 +126,7 @@ const STRINGS = {
     reopenFailed: 'Could not reopen the closed tab (the file was moved or deleted)',
     splitRight: 'Split right',
     splitDown: 'Split down',
-    emptyHint: 'Open a folder on the left and pick a document, or drop documents here.',
+    emptyHint: 'You can also drop documents here.',
     unsupported: 'This file type is not supported.',
     folderFailed: "Couldn't read the folder.",
     refresh: 'Refresh',
@@ -1673,15 +1685,23 @@ async function checkUpdate(manual = false) {
   } else if (manual) toast(result.status === 'upToDate' ? t.upToDate : t.updateDevBuild);
 }
 
+// 파일·폴더 열기는 상단바 한 곳에 둔다(탐색기를 숨겨도 쓸 수 있다). 빈 화면과 폴더 없는 탐색기에도 같은 단추가 있다.
+const openButton = $('open-menu');
+openButton.append(lineIcon('chevronDown'));
+openButton.addEventListener('click', () => {
+  const rect = openButton.getBoundingClientRect();
+  showMenu(rect.left, rect.bottom + 4, [
+    { label: t.openFile, icon: 'file', hint: 'Ctrl+Shift+O', run: openFiles },
+    { label: t.openFolder, icon: 'openFolder', hint: 'Ctrl+O', run: pickFolder },
+  ]);
+});
+
 const moreButton = $('more-menu');
 moreButton.addEventListener('click', async () => {
   const version = await window.__TAURI__.app.getVersion().catch(() => null);
   const rect = moreButton.getBoundingClientRect();
   // 오른쪽 끝 단추라 메뉴 오른쪽을 단추 오른쪽에 맞춘다(showMenu가 화면 안으로 당긴다).
   showMenu(rect.right, rect.bottom + 4, [
-    { label: t.openFileShort, icon: 'file', hint: 'Ctrl+Shift+O', run: openFiles },
-    { label: t.openFolder, icon: 'openFolder', hint: 'Ctrl+O', run: pickFolder },
-    'separator',
     ...(version ? [{ heading: t.appVersion(version) }] : []),
     { label: t.checkUpdate, icon: 'refresh', run: () => checkUpdate(true) },
   ]);
@@ -1727,6 +1747,30 @@ function showExplorer(visible) {
   $('toggle-explorer').setAttribute('aria-pressed', String(visible));
   savePref('explorer', visible);
 }
+
+/** 탐색기 탭: 'folder'(고른 폴더) 또는 'recent'(즐겨찾기·최근 문서). 마지막으로 고른 탭을 기억한다. */
+const explorerTabs = { folder: { tab: $('tab-folder'), panel: $('folder-panel') }, recent: { tab: $('tab-recent'), panel: $('recent') } };
+
+function showExplorerTab(name) {
+  for (const [key, { tab, panel }] of Object.entries(explorerTabs)) {
+    tab.setAttribute('aria-selected', String(key === name));
+    tab.tabIndex = key === name ? 0 : -1; // Tab 키는 고른 탭에만 서고, 탭 사이는 화살표로 옮긴다
+    panel.hidden = key !== name;
+  }
+  savePref('explorerTab', name);
+}
+
+for (const [name, { tab }] of Object.entries(explorerTabs)) {
+  tab.addEventListener('click', () => showExplorerTab(name));
+  tab.addEventListener('keydown', (e) => {
+    const next = { ArrowLeft: 'folder', Home: 'folder', ArrowRight: 'recent', End: 'recent' }[e.key];
+    if (!next || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    showExplorerTab(next);
+    explorerTabs[next].tab.focus();
+  });
+}
+showExplorerTab(loadPref('explorerTab') === 'recent' ? 'recent' : 'folder');
 
 /** 폴더 하나를 읽어 list 아래에 항목을 단다. */
 async function fill(list, path) {
@@ -1833,6 +1877,7 @@ function findInTab(tab) {
 async function openFolderSearch() {
   if (!tree.dataset.path) return pickFolder();
   showExplorer(true);
+  showExplorerTab('folder');
   folderSearch.open();
 }
 
@@ -1999,8 +2044,8 @@ addEventListener('pointerdown', (e) => !menu.contains(e.target) && hideMenu(), t
 addEventListener('blur', hideMenu);
 
 async function showFolder(folder) {
-  $('folder-name').textContent = folder?.name ?? '';
-  $('folder-name').title = folder?.path ?? '';
+  $('folder-name').querySelector('span').textContent = folder?.name ?? '';
+  $('folder-name').title = folder ? `${folder.path}\n${t.changeFolder}` : '';
   $('explorer-head').hidden = !folder;
   $('no-folder').hidden = !!folder;
   folderSearch.reset();
@@ -2059,24 +2104,27 @@ $('sync-scroll').addEventListener('click', () => setSyncScroll(!syncScroll));
 
 /** 최근 문서(즐겨찾기 아닌 것) 중 보이는 수 */
 const RECENT_SHOWN = 10;
-const recentSection = $('recent');
-const recentList = $('recent-list');
-const recentToggle = $('recent-toggle');
-recentToggle.prepend(lineIcon('chevron'));
-
-function setRecentOpen(open) {
-  recentToggle.setAttribute('aria-expanded', String(open));
-  recentList.hidden = !open;
-  savePref('recentOpen', open);
-}
-setRecentOpen(loadPref('recentOpen') ?? true);
-recentToggle.addEventListener('click', () => setRecentOpen(recentList.hidden));
+/** 빈 화면에 목록마다 보이는 수(탐색기 목록의 앞부분. 옮기거나 지운 문서는 뺀다) */
+const START_SHOWN = 5;
 
 async function refreshRecent() {
   const items = await invoke('recent_documents').catch(() => []);
-  const shown = [...items.filter((item) => item.favorite), ...items.filter((item) => !item.favorite).slice(0, RECENT_SHOWN)];
-  recentSection.hidden = !shown.length;
-  recentList.replaceChildren(...shown.map(recentItem));
+  const favorites = items.filter((item) => item.favorite);
+  const recent = items.filter((item) => !item.favorite).slice(0, RECENT_SHOWN); // 별을 붙인 문서는 즐겨찾기에만 보인다
+  fillRecent('favorite-list', favorites);
+  fillRecent('recent-list', recent);
+  const existing = (list) => list.filter((item) => item.exists).slice(0, START_SHOWN);
+  fillRecent('start-favorite-list', existing(favorites), true);
+  fillRecent('start-recent-list', existing(recent), true);
+}
+
+/** 목록 하나를 채운다. 비었으면 탐색기에서는 안내(.recent-hint)를 보이고, 안내가 없는 빈 화면에서는 구역을 감춘다. */
+function fillRecent(id, items, withFolder = false) {
+  const list = $(id);
+  list.replaceChildren(...items.map((item) => recentItem(item, withFolder)));
+  const hint = list.parentElement.querySelector('.recent-hint');
+  if (hint) hint.hidden = items.length > 0;
+  else list.parentElement.hidden = !items.length;
 }
 
 /** 문서를 연 뒤 목록을 새로 고친다. 마우스가 탐색기 위에 있으면 벗어난 뒤에 한다: 줄이 밀리거나 순서가 바뀌면 두 번 누를 때 다른 문서가 눌린다. */
@@ -2086,7 +2134,8 @@ function refreshRecentUnhovered() {
   else explorer.onpointerleave = () => ((explorer.onpointerleave = null), refreshRecent());
 }
 
-function recentItem(item) {
+/** 목록의 한 줄. withFolder면 이름 옆에 폴더 경로도 보인다(빈 화면). */
+function recentItem(item, withFolder = false) {
   const li = document.createElement('li');
   li.className = 'recent-item';
   li.classList.toggle('missing', !item.exists);
@@ -2096,6 +2145,7 @@ function recentItem(item) {
   row.title = item.path;
   const name = Object.assign(document.createElement('span'), { className: 'tree-name', textContent: item.name });
   row.append(fileIcon(formatOf(item.name) ?? 'txt'), name);
+  if (withFolder) row.append(Object.assign(document.createElement('span'), { className: 'find-folder', textContent: item.folder }));
   row.addEventListener('click', () => openRecent(item));
   const star = document.createElement('button');
   star.type = 'button';
@@ -2142,8 +2192,7 @@ async function openFiles() {
   for (const opened of list) openTab(opened);
   if (list.length) refreshRecent();
 }
-$('open-files').addEventListener('click', openFiles);
-$('open-files-empty').addEventListener('click', openFiles);
+$('start-files').addEventListener('click', openFiles);
 
 async function pickFolder() {
   const folder = await invoke('pick_folder');
@@ -2151,10 +2200,12 @@ async function pickFolder() {
     expanded.clear();
     savePref('expanded', []);
     showExplorer(true);
+    showExplorerTab('folder');
     showFolder(folder);
   }
 }
-$('pick-folder').addEventListener('click', pickFolder);
+$('start-folder').addEventListener('click', pickFolder);
+$('folder-name').addEventListener('click', pickFolder);
 $('refresh-folder').addEventListener('click', () => {
   refreshList(tree);
   folderSearch.refresh();

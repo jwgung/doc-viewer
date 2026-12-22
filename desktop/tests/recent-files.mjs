@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { openShell, shownFrame } from './helpers/shell.mjs';
 
 const { page, app, errors, close } = await openShell({ files: { '/a/one.txt': 'one', '/b/two.txt': 'two', '/b/three.txt': 'three' } });
-const names = () => page.locator('#recent-list .tree-name').allTextContents();
-const until = (expected) => page.waitForFunction((list) => [...document.querySelectorAll('#recent-list .tree-name')].map((e) => e.textContent).join() === list, expected.join());
-const row = (name) => page.locator('#recent-list li', { hasText: name });
+const names = () => page.locator('#recent .tree-name').allTextContents();
+const until = (expected) => page.waitForFunction((list) => [...document.querySelectorAll('#recent .tree-name')].map((e) => e.textContent).join() === list, expected.join());
+const row = (name) => page.locator('#recent li', { hasText: name });
 try {
-  assert.ok(await page.locator('#recent').isHidden());
+  await page.locator('#tab-recent').click();
   app.picked = ['/a/one.txt', '/b/two.txt', '/b/three.txt'];
   await page.keyboard.press('Control+Shift+O');
   await until(['three.txt', 'two.txt', 'one.txt']);
@@ -15,10 +15,14 @@ try {
   assert.deepEqual(await page.locator('.tab-name').allTextContents(), ['one.txt', 'two.txt', 'three.txt']);
   console.log('open files without a folder: ok');
 
+  assert.equal(await page.locator('#favorite-list + .recent-hint').isVisible(), true);
   await row('one.txt').hover();
   await row('one.txt').locator('.recent-star').click();
   await until(['one.txt', 'three.txt', 'two.txt']);
   assert.equal(await row('one.txt').locator('.recent-star').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await page.locator('#favorite-list .tree-name').allTextContents(), ['one.txt']);
+  assert.deepEqual(await page.locator('#recent-list .tree-name').allTextContents(), ['three.txt', 'two.txt'], '별을 붙인 문서는 최근 문서에 다시 보이지 않는다');
+  assert.equal(await page.locator('#favorite-list + .recent-hint').isHidden(), true);
   await page.locator('.tab', { hasText: 'two.txt' }).click({ button: 'right' });
   await page.locator('.menu button', { hasText: '즐겨찾기에 추가' }).click();
   await until(['two.txt', 'one.txt', 'three.txt']);
