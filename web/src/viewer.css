@@ -1107,6 +1107,111 @@ body.searching #doc {
 }
 
 body.presenting .search-bar,
-body.presenting .notes-panel {
+body.presenting .notes-panel,
+body.presenting .outline-panel {
   display: none;
+}
+
+/* 데스크톱 목차 칸(outline.js openOutlinePanel): 문서 왼쪽에 붙고 문서 자리는 그만큼 비킨다. */
+:root {
+  --outline-width: min(260px, 45vw);
+}
+
+body.outline-docked #doc {
+  margin-left: var(--outline-width);
+}
+
+body.outline-docked .notes-panel {
+  left: var(--outline-width);
+}
+
+.outline-panel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  width: var(--outline-width);
+  box-sizing: border-box;
+  background: var(--surface);
+  border-right: 1px solid rgb(127 127 127 / 25%);
+}
+
+body.searching .outline-panel {
+  top: 52px;
+}
+
+.outline-panel-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 40px;
+  padding: 0 4px 0 14px;
+}
+
+.outline-panel-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.outline-panel-close {
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.outline-panel-close svg {
+  width: 20px;
+  height: 20px;
+  fill: var(--text-2);
+}
+
+.outline-panel .outline-list {
+  flex: 1;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: none;
+}
+
+.outline-panel .outline-list button {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  padding-right: 12px;
+  font-size: 13px;
+  border-radius: 0;
+}
+
+.outline-panel .outline-list button:hover {
+  background: var(--bg);
+}
+
+.outline-panel .outline-list button.current {
+  background: rgb(47 111 222 / 14%);
+  box-shadow: inset 3px 0 #2f6fde;
+}
+
+.outline-panel .outline-page {
+  font-size: 12px;
+}
+
+body.outline-docked .page-indicator {
+  left: calc(50% + var(--outline-width) / 2);
+}
+
+@media print {
+  .outline-panel {
+    display: none;
+  }
+
+  body.outline-docked #doc {
+    margin-left: 0;
+  }
 }

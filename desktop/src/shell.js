@@ -228,6 +228,8 @@ const tabOfWindow = (win) => tabs.find((tab) => tab.frame.contentWindow === win)
 const MAX_PANES = 4;
 /** 경계선을 끌어 줄일 수 있는 칸의 가장 작은 폭·높이(px). 같은 방향으로 여러 번 나눈 좁은 칸끼리도 경계선이 움직이도록 몫이 아니라 픽셀로 둔다 */
 const MIN_PANE_PX = 80;
+/** 목차 칸을 저절로 여는 칸의 가장 작은 폭(px) */
+const OUTLINE_MIN_PANE_PX = 700;
 
 const docs = $('docs');
 /** @type {Array<{ el: HTMLElement, bar: HTMLElement, frames: HTMLElement, loading: HTMLElement, active: object | null }>} */
@@ -775,7 +777,7 @@ function dropRenderer(tab) {
   viewerOf(tab)?.closeOverlay(); // 모아 두던 읽던 위치를 바로 알리게 한다(검색 막대도 닫힌다).
   // 되살린 확대를 아직 적용하기 전(그리는 중)이면 그 값을 그대로 둔다.
   if (tab.frame.src && tab.savedZoom === 1) tab.savedZoom = tab.zoom;
-  Object.assign(tab, { zoom: 1, loading: false, done: false, hasOutline: false, hasNotes: false, hasSlideshow: false, notesShown: false });
+  Object.assign(tab, { zoom: 1, loading: false, done: false, hasOutline: false, hasNotes: false, hasSlideshow: false, notesShown: false, outlineShown: false, openOutlineWhenReady: false });
   const old = tab.frame;
   tab.frame = createFrame(tab);
   old.remove();
@@ -1269,6 +1271,7 @@ function showToolbar() {
     lineIcon('chevronDown'),
   );
   outlineButton.hidden = !tab.hasOutline;
+  outlineButton.setAttribute('aria-pressed', String(!!tab.outlineShown));
   notesButton.hidden = !tab.hasNotes;
   slideshowButton.hidden = !tab.hasSlideshow;
   notesButton.setAttribute('aria-pressed', String(tab.notesShown));
@@ -1295,6 +1298,16 @@ window.viewerHost = {
     switch (event) {
       case 'outline':
         tab.hasOutline = true;
+        // 목차 칸을 열어 두고 쓰던 사람에게는 목차가 있는 문서마다 칸을 연다(다 그린 뒤). 나눠서 좁아진 칸에서는 문서 자리가 모자라 열지 않는다.
+        if (loadPref('outlineDocked') && !tab.outlineShown && tab.pane.el.clientWidth >= OUTLINE_MIN_PANE_PX) {
+          if (tab.loading) tab.openOutlineWhenReady = true;
+          else viewerOf(tab)?.openOutline();
+        }
+        break;
+      case 'outlinePanel':
+        tab.outlineShown = data.open;
+        // 사용자가 직접 열고 닫은 것만 기억한다(문서를 닫거나 잠재울 때는 알림이 오지 않는다).
+        savePref('outlineDocked', data.open);
         break;
       case 'notes':
         tab.hasNotes = true;
@@ -1323,6 +1336,8 @@ window.viewerHost = {
         tab.loading = false;
         showPaneLoading(tab.pane);
         if (tab === active) showToolbar();
+        if (tab.openOutlineWhenReady && !tab.outlineShown) viewerOf(tab)?.openOutline();
+        tab.openOutlineWhenReady = false;
         // 지난번 확대 비율로 되돌린다(렌더러는 처음 크기로 연다).
         if (tab.savedZoom !== 1) viewerOf(tab)?.setZoom(tab.savedZoom);
         tab.savedZoom = 1;

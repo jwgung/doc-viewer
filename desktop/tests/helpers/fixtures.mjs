@@ -3,8 +3,8 @@ import { require } from './shell.mjs';
 
 const JSZip = require('jszip');
 
-/** 쪽마다 글자 한 줄이 있는 PDF. texts: 쪽별 글자(ASCII) */
-export function makePdf(texts, { width = 612, height = 792 } = {}) {
+/** 쪽마다 글자 한 줄이 있는 PDF. texts: 쪽별 글자(ASCII), bookmarks: 책갈피 [[제목, 쪽(1부터)], …] */
+export function makePdf(texts, { width = 612, height = 792, bookmarks = [] } = {}) {
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', null, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
   const kids = [];
   for (const line of texts) {
@@ -14,6 +14,16 @@ export function makePdf(texts, { width = 612, height = 792 } = {}) {
     kids.push(`${objects.length} 0 R`);
   }
   objects[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${texts.length} >>`;
+  if (bookmarks.length) {
+    const root = objects.length + 1;
+    const item = (i) => root + 1 + i;
+    objects.push(`<< /Type /Outlines /First ${item(0)} 0 R /Last ${item(bookmarks.length - 1)} 0 R /Count ${bookmarks.length} >>`);
+    bookmarks.forEach(([title, page], i) => {
+      const siblings = `${i ? `/Prev ${item(i - 1)} 0 R ` : ''}${i < bookmarks.length - 1 ? `/Next ${item(i + 1)} 0 R ` : ''}`;
+      objects.push(`<< /Title (${title}) /Parent ${root} 0 R ${siblings}/Dest [${kids[page - 1]} /Fit] >>`);
+    });
+    objects[0] = `<< /Type /Catalog /Pages 2 0 R /Outlines ${root} 0 R >>`;
+  }
   let body = '%PDF-1.4\n';
   const offsets = objects.map((object, i) => {
     const offset = body.length;

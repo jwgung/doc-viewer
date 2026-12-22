@@ -28,6 +28,7 @@ Website: https://jwgung.github.io/doc-viewer/
 - **Session restore:** open tabs, page, zoom and split layout come back when you restart. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> reopens a closed tab. A tab can be duplicated to view two parts of one document.
 - **Slide show:** play PPT/PPTX full screen (<kbd>F5</kbd>, or <kbd>Shift</kbd>+<kbd>F5</kbd> from the current slide). Click animations appear one step at a time.
 - **Video in slides:** video and audio embedded in PPTX files play on the slide.
+- **Contents panel:** the contents button opens a panel beside the document (PDF bookmarks, HWP outline, Word headings, slide titles, Markdown headings). It stays open while you read, marks the current section, and opens again for the next document.
 - **Light and dark theme**, following the system setting.
 
 <div align="center">
